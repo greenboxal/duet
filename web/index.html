@@ -1,0 +1,2736 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>duet</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Live view of the cargo-nextest runs on this machine, shared between you and your coding agents.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='5' cy='8' r='4' fill='%236d5ae6'/%3E%3Ccircle cx='11' cy='8' r='4' fill='%232fa56b' fill-opacity='.85'/%3E%3C/svg%3E">
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: #f4f3ef; --panel: #fdfcfa; --sunk: #f0eee9; --ink: #1d1c1a; --mute: #645f57; --line: #dedbd3;
+  --pass: #1a744a; --fail: #ae271d; --run: #2460cf; --warn: #8f5300; --skip: #726e66; --accent: #5340cf;
+  --sel: #e9e5fb; --err-tint: rgba(196, 53, 43, .055); --hover: rgba(0, 0, 0, .04);
+  /* The 16 terminal colours (0-7 normal, 8-15 bright), tuned to stay readable on this background. */
+  --a0: #1d1c1a; --a1: #ae271d; --a2: #1a744a; --a3: #7d5600; --a4: #2460cf; --a5: #8f2fa2; --a6: #0b6f7b; --a7: #6a665f;
+  --a8: #5f5c55; --a9: #c2352b; --a10: #1f8151; --a11: #8a6000; --a12: #2f6fe0; --a13: #a744ba; --a14: #107a87; --a15: #77736b;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #121315; --panel: #1a1c1f; --sunk: #15171a; --ink: #e7e4dd; --mute: #8d9096; --line: #2c2f35;
+    --pass: #4cc38a; --fail: #ff6f61; --run: #6ea8ff; --warn: #f0a63e; --skip: #6c7076; --accent: #a99cff;
+    --sel: #2a2748; --err-tint: rgba(255, 111, 97, .07); --hover: rgba(255, 255, 255, .05);
+    --a0: #5c6370; --a1: #ff7b6e; --a2: #5fd39a; --a3: #e6c35c; --a4: #7fb2ff; --a5: #d98cf0; --a6: #5fd0dc; --a7: #d7dae0;
+    --a8: #8d9096; --a9: #ff9b90; --a10: #86e3b6; --a11: #f2d98a; --a12: #a8cbff; --a13: #e8b3f7; --a14: #92e3ec; --a15: #ffffff;
+  }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+/* One monospaced face for everything, as in a terminal. Faces with programming ligatures come
+   first; whichever is installed is used, and the settings under "?" let you pick another. */
+html {
+  --mono: "JetBrains Mono", "Fira Code", "Cascadia Code", "Monaspace Neon", "Geist Mono", "Maple Mono", "Victor Mono",
+    "JetBrainsMono Nerd Font", "FiraCode Nerd Font", "CaskaydiaCove Nerd Font", "Iosevka", "Berkeley Mono", "Commit Mono",
+    "IBM Plex Mono", "Hack", "Source Code Pro", ui-monospace, "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace;
+  font-size: var(--fs, 13px);
+}
+body { background: var(--bg); color: var(--ink); font: 1rem/1.5 var(--mono);
+  font-variant-ligatures: common-ligatures contextual; font-feature-settings: "liga" 1, "calt" 1; text-rendering: optimizeLegibility; display: flex; flex-direction: column; overflow: hidden; }
+body.noliga { font-variant-ligatures: none; font-feature-settings: "liga" 0, "calt" 0; }
+code, kbd, select, input, button { font-family: inherit; }
+.grow { flex: 1; }
+[hidden] { display: none !important; }
+button { font: inherit; color: var(--ink); background: transparent; border: 1px solid var(--line); border-radius: 5px; padding: 1px 8px; cursor: pointer; white-space: nowrap; }
+button:hover { background: var(--hover); border-color: var(--mute); }
+button.on { background: var(--sel); border-color: var(--accent); color: var(--accent); }
+button.danger:hover { border-color: var(--fail); color: var(--fail); }
+input[type=text], input:not([type]) { font: inherit; color: var(--ink); background: var(--sunk); border: 1px solid var(--line); border-radius: 5px; padding: 3px 8px; outline: none; min-width: 0; }
+input:focus { border-color: var(--accent); }
+
+#top { display: flex; align-items: center; gap: 10px; padding: 0 12px; height: 38px; flex: none; background: var(--panel); border-bottom: 1px solid var(--line); }
+.brand { font-weight: 650; letter-spacing: .01em; display: flex; align-items: center; gap: 7px; }
+.brand svg { display: block; }
+#tags { display: flex; gap: 4px; overflow: hidden; min-width: 0; }
+#tags button { border-radius: 99px; color: var(--mute); }
+#tags button.on { color: var(--accent); }
+#conn { font-size: 0.923rem; color: var(--mute); white-space: nowrap; flex: none; }
+#conn::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--pass); margin-right: 6px; }
+#conn.off::before { background: var(--fail); }
+
+#tiles { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 8px; }
+#tiles.split { grid-template-columns: minmax(0, 2.2fr) minmax(300px, 1fr); }
+#master, #stack { min-height: 0; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+#stack { overflow-y: auto; }
+
+.tile { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+#master .tile { flex: 1; }
+#stack .tile { flex: none; max-height: 44vh; }
+#stack .tile.strip .body, #stack .tile.strip .sub { display: none; }
+.tile.state-running { border-color: color-mix(in srgb, var(--run) 50%, var(--line)); }
+
+.th { display: flex; align-items: center; gap: 8px; padding: 6px 10px; min-height: 34px; cursor: default; }
+#stack .th { cursor: pointer; }
+.rid { font-weight: 650; }
+.chip { font-size: 0.846rem; line-height: 16px; padding: 0 7px; border-radius: 99px; border: 1px solid currentColor; white-space: nowrap; }
+.state-running .chip.state, .chip.running { color: var(--run); }
+.state-passed .chip.state, .chip.passed { color: var(--pass); }
+.state-failed .chip.state, .chip.failed, .chip.timeout { color: var(--fail); }
+.state-cancelled .chip.state, .state-lost .chip.state, .chip.ignored, .chip.interrupted { color: var(--warn); }
+.cmd { font-size: 0.923rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 40px; flex: 0 1 auto; }
+.where, .who, .elapsed { font-size: 0.923rem; color: var(--mute); white-space: nowrap; }
+.where { overflow: hidden; text-overflow: ellipsis; flex: 0 2 auto; }
+.acts { display: flex; gap: 4px; }
+#stack .acts button:not([data-act=dismiss]) { display: none; }
+
+.bar { height: 3px; display: flex; background: var(--line); flex: none; }
+.bar i { display: block; height: 100%; transition: width .15s linear; }
+.bar .p { background: var(--pass); } .bar .f { background: var(--fail); } .bar .r { background: var(--run); }
+.state-running .bar .r { animation: pulse 1.2s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: .45; } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+/* Narrow windows: the other runs move below, then the list above the detail. */
+@media (max-width: 1100px) {
+  #tiles.split { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 2.4fr) minmax(0, 1fr); }
+  #tiles #master .list { flex-basis: 34%; min-width: 220px; }
+}
+@media (max-width: 760px) {
+  /* The folder tree goes above the file; the two scroll together when the pane is short. */
+  .fx { flex-direction: column; overflow-y: auto; }
+  .fx .fxt { flex: none; max-height: 22vh; max-width: none; border-right: 0; border-bottom: 1px solid var(--line); }
+  .fx .fxv { flex: none; min-height: 260px; }
+  #tiles #master .body { flex-direction: column; }
+  #tiles #master .list { flex: 0 0 38%; max-width: none; border-right: 0; border-bottom: 1px solid var(--line); }
+  .th .where, .th .who { display: none; }
+  .otools { flex-wrap: wrap; row-gap: 4px; }
+}
+[role=button]:focus-visible, .th:focus-visible, .it:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.out.nowrap { white-space: pre; word-break: normal; }
+.durs { padding: 4px 10px 10px; font-size: 0.923rem; }
+.durs .it { display: flex; gap: 8px; align-items: center; padding: 1px 4px; border-radius: 4px; cursor: pointer; white-space: nowrap; }
+.durs .it:hover { background: var(--hover); }
+.durs .nm { flex: 0 1 46%; overflow: hidden; text-overflow: ellipsis; }
+.durs .track { flex: 1; height: 6px; background: var(--sunk); border-radius: 3px; overflow: hidden; min-width: 40px; }
+.durs .track i { display: block; height: 100%; background: var(--run); border-radius: 3px; }
+.durs .failed .track i, .durs .timeout .track i { background: var(--fail); }
+.durs .share { color: var(--mute); padding: 2px 4px 6px; }
+#toast button { margin-left: 10px; color: inherit; border-color: currentColor; }
+
+.sub { display: flex; align-items: center; gap: 8px; padding: 4px 10px; font-size: 0.923rem; color: var(--mute); border-bottom: 1px solid var(--line); min-height: 26px; }
+.sub b { color: var(--ink); font-weight: 600; }
+.sub .bad { color: var(--fail); } .sub .good { color: var(--pass); } .sub .going { color: var(--run); }
+.sub { flex-wrap: wrap; row-gap: 2px; }
+.sub .counts { flex: 0 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sub .scope { flex: 1 1 0; min-width: 0; }
+.sub .scope:not(:empty) { border-left: 1px solid var(--line); padding-left: 8px; }
+.sub .grow { display: none; }
+.sub .doing { color: var(--ink); }
+.actors { display: flex; gap: 5px; flex-wrap: wrap; justify-content: flex-end; margin-left: auto; }
+.actor { font-size: 0.846rem; padding: 0 7px; border-radius: 99px; background: var(--sel); color: var(--accent); white-space: nowrap; }
+.actor.waiting::after { content: " · waiting"; opacity: .75; }
+.actor i { font-style: normal; opacity: .7; }
+
+.body { flex: 1; min-height: 0; display: flex; }
+.list { flex: 1; min-width: 0; overflow-y: auto; padding-bottom: 8px; }
+#master .list { flex: 0 0 42%; max-width: 660px; min-width: 280px; border-right: 1px solid var(--line); }
+.detail { display: none; }
+#master .detail { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.lq { margin: 8px 10px 4px; width: calc(100% - 20px); }
+#stack .lq { display: none; }
+.problem { margin: 8px 10px; padding: 8px 10px; border: 1px solid var(--fail); border-radius: 6px; color: var(--fail); font-size: 0.923rem; }
+.sh { font-size: 0.846rem; text-transform: uppercase; letter-spacing: .06em; color: var(--mute); padding: 8px 10px 3px; user-select: none; }
+.sh[data-act] { cursor: pointer; }
+.sh[data-act]:hover { color: var(--ink); }
+.mini { display: none; font-size: 0.923rem; color: var(--mute); white-space: nowrap; }
+.mini .bad { color: var(--fail); } .mini .good { color: var(--pass); }
+#stack { gap: 5px; }
+#stack .tile.strip { border-radius: 6px; cursor: pointer; }
+#stack .tile.strip .th { padding: 2px 10px; min-height: 28px; }
+#stack .tile.strip .mini { display: inline; order: 2; flex: none; }
+#stack .tile.strip .cmd { order: 3; flex: 1 1 0; min-width: 0; color: var(--mute); }
+#stack .tile.strip .grow { display: none; }
+#stack .tile.strip .elapsed { order: 4; }
+#stack .tile.strip .acts { order: 5; }
+#stack .tile.strip .where, #stack .tile.strip .who, #stack .tile.strip .bar { display: none; }
+#stack .tile:not(.strip) { max-height: 38vh; }
+/* Group headings fold like folders: a test program, a module inside it, or a cause several failures share. */
+.gh { display: flex; gap: 8px; align-items: baseline; padding: 2px 10px; font-size: 0.923rem; cursor: pointer; white-space: nowrap; color: var(--ink); border-left: 2px solid transparent; }
+.gh:hover { background: var(--hover); }
+.gh::before { content: "▾"; color: var(--mute); font-size: 0.769rem; flex: none; width: 1.1em; text-align: center; }
+.gh.folded::before { content: "▸"; }
+.gn { color: var(--fail); font-weight: 650; font-variant-numeric: tabular-nums; flex: none; }
+.gh .gt { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.gh.cause .gt { color: var(--mute); }
+.gh .gp { font-weight: 600; }
+.gh .gs { color: var(--mute); }
+.gh .gc { flex: none; color: var(--mute); font-size: 0.846rem; font-variant-numeric: tabular-nums; }
+.gh .gc b { font-weight: 600; color: var(--ink); }
+.gh .gc .bad, .sec[data-sec=failed] .gh .gc b, .gh.bad .gc b { color: var(--fail); }
+/* A test's name in parts: the module path is dimmed and gives way first, the test's own name last.
+   The path is cut at its start, so what stays is the part nearest the test: `…walk::tests::`. */
+.np { display: flex; }
+.nm.np { min-width: 3ch; }
+.np .mp { flex: 0 1000000 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; direction: rtl; text-align: left; color: var(--mute); font-style: normal; }
+.np .tn { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.row.sel .np .mp { color: var(--ink); opacity: .82; }
+/* How the list is grouped. */
+.lt { display: flex; align-items: center; gap: 4px; margin: 2px 10px 4px; font-size: 0.846rem; color: var(--mute); }
+.lt span { margin-right: 4px; }
+.lt button { border-radius: 99px; color: var(--mute); padding: 0 9px; font-size: 0.846rem; }
+.cfil .gby { margin-left: auto; }
+.cfil label { margin-left: 8px; }
+.lt button.on { color: var(--accent); }
+#stack .lt { display: none; }
+.row:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.by { text-transform: none; letter-spacing: 0; color: var(--accent); cursor: pointer; margin-left: 6px; }
+.by:focus-visible, .pg:focus-visible, .vsline:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.hnote { text-transform: none; letter-spacing: 0; font-weight: 400; margin-left: 6px; }
+.sh .read { text-transform: none; letter-spacing: 0; margin-left: 8px; }
+a.loc { color: inherit; text-decoration: underline dotted; text-underline-offset: 2px; }
+a.loc:hover { color: var(--accent); text-decoration: underline; }
+.ln.hit { background: color-mix(in srgb, var(--warn) 20%, transparent); }
+.ln.cur { box-shadow: inset 0 0 0 1px var(--warn); }
+.ln.flash { animation: flash 1.2s ease-out; }
+@keyframes flash { from { background: color-mix(in srgb, var(--accent) 45%, transparent); } }
+.out:not(.hzon) .ln.hz { display: none; }
+.hits { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tabs { display: flex; gap: 2px; }
+.tabs button { border-color: transparent; color: var(--mute); }
+.tabs button.on { border-color: var(--accent); color: var(--accent); }
+.tabs button:disabled { opacity: .4; cursor: default; }
+.tabp { display: none; min-height: 0; overflow-y: auto; flex: 1; flex-direction: column; }
+.tabp.on { display: flex; }
+.slow { padding: 0 10px 8px; font-size: 0.923rem; }
+.slow h4 { margin: 6px 0 2px; font-size: 0.846rem; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--mute); }
+.spark { display: inline-flex; gap: 1px; align-items: center; flex: none; }
+.spark i { display: block; width: 5px; height: 11px; border-radius: 1px; background: var(--pass); }
+.spark i.F, .spark i.T { background: var(--fail); }
+.spark.big i { width: 12px; height: 22px; border-radius: 2px; cursor: default; }
+#catalog { flex: 1; }
+#catalog select, #catalog .cq { font: inherit; color: var(--ink); background: var(--sunk); border: 1px solid var(--line); border-radius: 5px; padding: 2px 6px; }
+#catalog .cq { margin: 8px 10px 4px; width: calc(100% - 20px); padding: 3px 8px; }
+#catalog .sub button { border-radius: 99px; color: var(--mute); padding: 0 9px; }
+#catalog .sub button.on { color: var(--accent); }
+#catalog .list { flex: 0 0 46%; max-width: 680px; min-width: 280px; border-right: 1px solid var(--line); }
+#catalog .detail { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow-y: auto; }
+.crow .state { font-size: 0.846rem; color: var(--mute); flex: none; }
+.crow.failing .state { color: var(--fail); } .crow.failing > .st { color: var(--fail); }
+.crow.passing > .st { color: var(--pass); } .crow.gone .nm, .crow.never .nm { color: var(--mute); }
+.hstat { padding: 0 10px 8px; font-size: 0.923rem; color: var(--mute); }
+.hstat b { color: var(--ink); font-weight: 600; }
+.hrows { padding: 0 10px 10px; font-size: 0.923rem; }
+.hrows .it { display: grid; grid-template-columns: 6ch 9ch 13ch 8ch minmax(0, 1fr); gap: 8px; padding: 2px 4px; border-radius: 4px; align-items: baseline; }
+.hrows .it[data-act] { cursor: pointer; }
+.hrows .it[data-act]:hover { background: var(--hover); }
+.hrows .passed { color: var(--pass); } .hrows .failed, .hrows .timeout { color: var(--fail); }
+.hrows .note { color: var(--warn); }
+.hrows .dim { color: var(--mute); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tile.archived { opacity: .75; }
+.more { padding: 3px 10px 3px 30px; font-size: 0.923rem; color: var(--accent); cursor: pointer; }
+.more:hover { text-decoration: underline; }
+.more[data-sec=""] { color: var(--mute); cursor: default; text-decoration: none; }
+.scope { color: var(--mute); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tabp > .console { flex: 1; max-height: none; margin: 0; border-radius: 0; }
+.row { display: flex; align-items: baseline; gap: 7px; padding: 2px 10px; cursor: pointer; white-space: nowrap; border-left: 2px solid transparent; }
+.row:hover { background: var(--hover); }
+.row.sel { background: var(--sel); border-left-color: var(--accent); }
+/* Muted text loses too much contrast on the selection colour. */
+.row.sel :is(.hd, .du, .nc, .try, .nm b, .state) { color: var(--ink); opacity: .82; }
+/* Everything that can be clicked is at least 24px tall. */
+.row, .gh, .more, .sh[role=button], .hrows .it, .durs .it { min-height: 24px; align-items: center; }
+.more { display: flex; }
+.st { width: 1.1em; text-align: center; flex: none; }
+.failed > .st, .timeout > .st { color: var(--fail); } .passed > .st { color: var(--pass); } .running > .st { color: var(--run); }
+.ignored > .st, .interrupted > .st { color: var(--skip); } .flaky > .st { color: var(--warn); }
+.running > .st { animation: pulse 1.2s ease-in-out infinite; }
+.hd { color: var(--mute); font-size: 0.846rem; flex: none; min-width: 5ch; }
+.nm { font-size: 0.923rem; overflow: hidden; text-overflow: ellipsis; flex: 0 1 auto; min-width: 60px; }
+/* The test's binary follows its name and is the first thing to give way. It shows whole or not
+   at all: squeezed, its text wraps onto a second line that the fixed height hides. */
+.bn { font-size: 0.846rem; color: var(--mute); display: flex; flex-wrap: wrap; height: 1.5em; line-height: 1.5em; overflow: hidden; flex: 0 100000000000000 auto; min-width: 0; white-space: nowrap; }
+.bn::before { content: ""; width: 0; height: 1.5em; }
+/* It sits after the message, at the right: when it has to go, the room it leaves is not a hole in the middle of the row. */
+:is(.row, .it) > .bn { order: 1; }
+:is(.row, .it) > :is(.chg, .chip, .eye, .nc, .old, .spark, .state) { order: 2; }
+:is(.row, .it) > .du { order: 3; }
+.row.sel .bn { color: var(--ink); opacity: .82; }
+.nm b { font-weight: 400; color: var(--mute); }
+/* When a row is short of room the binary label goes first, then the message, then the module path, then the name.
+   The shrink factors are far apart on purpose: with a small ratio the next part in line already loses a
+   fraction of a pixel, and shows an ellipsis although nothing of it is cut. */
+.msg { flex: 1 10000000 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--mute); font-size: 0.923rem; }
+.failed > .msg, .timeout > .msg { color: color-mix(in srgb, var(--fail) 75%, var(--ink)); }
+.try { font-size: 0.846rem; color: var(--warn); flex: none; }
+.du { color: var(--mute); font-size: 0.846rem; flex: none; font-variant-numeric: tabular-nums; }
+.eye, .nc { font-size: 0.846rem; flex: none; color: var(--mute); }
+.eye::before { content: "◌ "; } .eye.opened::before { content: "◉ "; } .eye.opened { color: var(--accent); }
+.chg { font-size: 0.846rem; line-height: 15px; padding: 0 6px; border-radius: 4px; flex: none; font-weight: 600; }
+.chg.fixed { background: color-mix(in srgb, var(--pass) 13%, transparent); color: var(--pass); }
+.chg.regressed { background: color-mix(in srgb, var(--fail) 13%, transparent); color: var(--fail); }
+.chg.unstable, .chg.new { background: color-mix(in srgb, var(--warn) 14%, transparent); color: var(--warn); }
+.vs { cursor: pointer; border-radius: 4px; padding: 0 4px; }
+.vs:hover { background: var(--hover); }
+.chgline { margin: 0 10px 8px; padding: 5px 10px; border-radius: 6px; font-size: 0.923rem; background: var(--sunk); }
+.chgline.fixed { border-left: 3px solid var(--pass); } .chgline.regressed { border-left: 3px solid var(--fail); }
+.chgline.unstable, .chgline.new_failure { border-left: 3px solid var(--warn); } .chgline.still_failing { border-left: 3px solid var(--line); }
+.cmp { padding: 0 10px 8px; font-size: 0.923rem; overflow-y: auto; min-height: 0; flex: 0 1 auto; }
+.cmp select { font: inherit; color: var(--ink); background: var(--sunk); border: 1px solid var(--line); border-radius: 5px; padding: 2px 4px; }
+.cmp h4 { margin: 10px 0 2px; font-size: 0.846rem; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--mute); }
+.cmp .code { margin: 0 0 2px; color: var(--mute); }
+.cmp .cmpout > .figs { padding-left: 0; padding-top: 8px; }
+.cmp select { max-width: 100%; }
+.cmp .code b { color: var(--ink); font-weight: 500; }
+.cmp .files { color: var(--mute); overflow-wrap: anywhere; }
+.tl .it { display: flex; gap: 8px; padding: 1px 4px; border-radius: 4px; cursor: pointer; white-space: nowrap; align-items: center; min-height: 24px; }
+.tl .it:hover { background: var(--hover); }
+.tl .it .nm { max-width: 64%; }
+.tl .it .old { flex: none; font-size: 0.846rem; color: var(--mute); }
+.causes .it .msg { color: var(--ink); flex: 0 1 auto; }
+.causes .it .old { margin-left: auto; }
+.slow .it .nm { max-width: none; }
+.tl .gh { padding-left: 4px; padding-right: 4px; border-radius: 4px; border-left: 0; }
+.tl .more { padding-left: 22px; }
+/* The overview of a run: figures first, then where the trouble is. */
+.figs { display: flex; flex-wrap: wrap; gap: 8px 30px; padding: 4px 10px 10px; }
+.fig { display: flex; flex-direction: column; min-width: 7ch; }
+.fig b { font-size: 1.692rem; line-height: 1.25; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--mute); }
+.fig.bad b { color: var(--fail); } .fig.good b { color: var(--pass); } .fig.going b { color: var(--run); } .fig.warn b { color: var(--warn); } .fig.plain b { color: var(--ink); }
+.fig span { font-size: 0.846rem; text-transform: uppercase; letter-spacing: .06em; color: var(--mute); }
+.fig small { font-size: 0.846rem; color: var(--mute); }
+.vsline { margin: 0 10px 8px; padding: 5px 10px; border-radius: 6px; background: var(--sunk); font-size: 0.923rem; color: var(--mute); }
+.vsline[data-act] { cursor: pointer; }
+.vsline[data-act]:hover { color: var(--ink); }
+.vsline .good { color: var(--pass); } .vsline .bad { color: var(--fail); } .vsline .note { color: var(--warn); }
+.blk { padding: 0 10px 8px; font-size: 0.923rem; }
+.blk:empty { display: none; }
+.blk h4, .rmeta h4 { margin: 8px 0 3px; font-size: 0.846rem; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--mute); }
+.rmeta h4 { grid-column: 1 / -1; }
+/* One grid for the whole table, so the names set the width of their column and the bars line up. */
+.pgs { display: grid; grid-template-columns: minmax(0, max-content) minmax(60px, 1fr) repeat(3, max-content); column-gap: 14px; }
+.pg { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; align-items: center; padding: 0 4px; border-radius: 4px; min-height: 24px; }
+.pg[data-act] { cursor: pointer; }
+.pg[data-act]:hover { background: var(--hover); }
+.pg.hdr { color: var(--mute); font-size: 0.846rem; min-height: 0; white-space: nowrap; }
+.pg .nm { min-width: 0; white-space: nowrap; }
+.pg .num, .pg .du { text-align: right; font-variant-numeric: tabular-nums; }
+.pg .num.bad { color: var(--fail); font-weight: 600; }
+.pg .num.zero { color: var(--mute); }
+.pg .track { display: flex; height: 6px; border-radius: 3px; overflow: hidden; background: color-mix(in srgb, var(--line) 60%, transparent); }
+.pg .track i { display: block; height: 100%; }
+.pg .track .f { background: var(--fail); } .pg .track .p { background: var(--pass); opacity: .6; } .pg .track .r { background: var(--run); } .pg .track .o { background: var(--skip); opacity: .6; }
+.flist { margin: 2px 0 4px; }
+.flist div { padding-left: 18px; overflow-wrap: anywhere; }
+.flist i { font-style: normal; color: var(--mute); }
+.suitev { padding: 4px 0 8px; overflow-y: auto; flex: 1; min-height: 0; }
+/* Artifacts: the folder tree on the left, the chosen file on the right. */
+.ttabs { padding: 2px 10px 4px; }
+.fx { flex: 1; min-height: 0; display: flex; border-top: 1px solid var(--line); }
+.fxt { flex: 0 0 36%; max-width: 440px; min-width: 190px; overflow-y: auto; border-right: 1px solid var(--line); padding: 4px 0 8px; }
+.fxv { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.fxp { display: flex; align-items: center; gap: 8px; padding: 2px 10px 4px; font-size: 0.846rem; color: var(--mute); }
+.fxp .pth { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left; }
+.fxr { display: flex; align-items: center; gap: 8px; padding: 2px 10px; min-height: 24px; cursor: pointer; white-space: nowrap; border-left: 2px solid transparent; }
+.fxr:hover { background: var(--hover); }
+.fxr.sel { background: var(--sel); border-left-color: var(--accent); }
+.fxr .nm { flex: 1 1 auto; min-width: 0; }
+.fxr.sel .du { color: var(--ink); opacity: .82; }
+.fxd .fst.failed, .fxd .fst.timeout { color: var(--fail); } .fxd .fst.passed { color: var(--pass); } .fxd .fst.running { color: var(--run); }
+/* The handle on a test's folder opens that test: large enough to hit. */
+.fxd .hd { margin-left: 0; min-width: 28px; min-height: 24px; display: inline-flex; align-items: center; justify-content: center; padding: 0 4px; border-radius: 4px; }
+.fxd .hd:hover { background: var(--hover); }
+.fxh { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; row-gap: 4px; padding: 4px 10px; border-bottom: 1px solid var(--line); font-size: 0.923rem; background: var(--sunk); }
+.fxh .fn { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fxh label { display: flex; align-items: center; gap: 4px; cursor: pointer; color: var(--mute); white-space: nowrap; }
+.fxh a.btn { color: var(--ink); text-decoration: none; border: 1px solid var(--line); border-radius: 5px; padding: 1px 8px; }
+.fxh a.btn:hover { background: var(--hover); border-color: var(--mute); }
+.fxb { flex: 1; min-height: 0; overflow: auto; }
+.fxn { padding: 5px 12px; color: var(--warn); font-size: 0.846rem; }
+.fxc { padding: 6px 0; font-size: 0.923rem; line-height: 1.5; white-space: pre; min-width: max-content; counter-reset: ln; outline: none; }
+.fxc.wrap { white-space: pre-wrap; word-break: break-word; min-width: 0; }
+.fl { position: relative; padding: 0 12px 0 7ch; min-height: 1.5em; counter-increment: ln; }
+.fl::before { content: counter(ln); position: absolute; left: 0; width: 5.5ch; text-align: right; color: var(--mute); user-select: none; }
+.fxi { display: block; max-width: calc(100% - 24px); margin: 12px; background: repeating-conic-gradient(var(--sunk) 0 25%, var(--panel) 0 50%) 0 0 / 16px 16px; border: 1px solid var(--line); }
+/* What the highlighter tells apart: comments, strings, numbers, keywords, names with a sigil, and tags, keys and labels. */
+.hc { color: var(--mute); font-style: italic; }
+.hs { color: var(--a2); } .hn { color: var(--a3); } .hk, .hp { color: var(--a5); } .hv { color: var(--a6); } .ht { color: var(--a4); } .hx { color: var(--a1); }
+/* A structured file as a tree that unfolds. */
+.sv { padding: 8px 12px; font-size: 0.923rem; line-height: 1.6; }
+.sv .th0 { cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border-radius: 4px; }
+.sv .th0:hover { background: var(--hover); }
+.sv .th0::before { content: "▾"; display: inline-block; width: 1.3em; color: var(--mute); font-size: 0.769rem; }
+.sv .th0.folded::before { content: "▸"; }
+.sv .th0:not(.folded) .tg { display: none; }
+.sv .tk0 { margin-left: 0.45em; padding-left: 0.9em; border-left: 1px solid var(--line); }
+.sv .tl0 { padding-left: 1.3em; white-space: pre-wrap; word-break: break-word; }
+.sv .tc, .sv .ti, .sv .tp, .sv .tg { color: var(--mute); }
+.sv .more { padding-left: 1.3em; }
+/* Comma- and tab-separated files as a table. */
+.tb { border-collapse: collapse; font-size: 0.923rem; margin: 0 0 8px; }
+.tb th { position: sticky; top: 0; background: var(--panel); text-align: left; font-weight: 600; padding: 3px 12px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.tb td { padding: 1px 12px; border-bottom: 1px solid color-mix(in srgb, var(--line) 55%, transparent); white-space: pre; vertical-align: top; }
+.tb td.num { text-align: right; font-variant-numeric: tabular-nums; }
+.tb .rn { color: var(--mute); text-align: right; user-select: none; font-weight: 400; }
+.tb tbody tr:hover { background: var(--hover); }
+.hz { opacity: .45; }
+#help select { font: inherit; color: var(--ink); background: var(--sunk); border: 1px solid var(--line); border-radius: 5px; }
+#help .wide { grid-column: 1 / -1; margin-top: 6px; }
+.chip.claim { color: var(--accent); flex: none; }
+.chip.claim::before { content: "⚑ "; }
+
+.dh { display: flex; align-items: center; gap: 8px; padding: 8px 10px 6px; }
+/* The open test's name is never cut: it takes a line of its own under the controls. */
+.dh { flex-wrap: wrap; }
+.dh .nm { font-size: 1rem; order: 10; flex: 1 0 100%; white-space: normal; overflow-wrap: anywhere; }
+.dh .nm b { color: var(--mute); }
+.rtitle { font-weight: 600; }
+.fail { margin: 2px 10px 8px; padding: 8px 10px; border-left: 3px solid var(--fail); background: var(--err-tint); border-radius: 0 6px 6px 0; }
+.fm { white-space: pre-wrap; word-break: break-word; font-size: 0.923rem; }
+.fl { color: var(--mute); font-size: 0.923rem; margin-top: 3px; }
+.lr { display: grid; grid-template-columns: auto 1fr; gap: 1px 10px; margin-top: 6px; font-size: 0.923rem; }
+.lr span:nth-child(odd) { color: var(--mute); }
+.seen { padding: 0 10px 4px; font-size: 0.923rem; color: var(--mute); }
+.seen:empty { display: none; }
+.notes { padding: 0 10px 6px; }
+.nl { font-size: 0.923rem; }
+.nl div { padding: 1px 0; }
+.nl b { color: var(--accent); font-weight: 600; }
+.nl time { color: var(--mute); font-size: 0.846rem; margin-left: 6px; }
+.ni { width: 100%; margin-top: 3px; }
+.rmeta { padding: 0 10px 8px; font-size: 0.923rem; color: var(--mute); display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; }
+.rmeta span:nth-child(even) { color: var(--ink); overflow-wrap: anywhere; }
+.hint { padding: 4px 10px 10px; font-size: 0.923rem; color: var(--mute); }
+.hint code { color: var(--ink); background: var(--sunk); padding: 1px 5px; border-radius: 4px; }
+.otools { display: flex; align-items: center; gap: 10px; padding: 5px 10px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); font-size: 0.923rem; color: var(--mute); background: var(--sunk); }
+.otools label { display: flex; align-items: center; gap: 4px; cursor: pointer; white-space: nowrap; }
+.of { flex: 1 1 200px; max-width: 320px; }
+.otools { flex-wrap: wrap; row-gap: 4px; }
+.ostat { white-space: nowrap; }
+.out, .console { flex: 1; min-height: 0; overflow: auto; margin: 0; padding: 8px 0; font-size: 0.923rem; line-height: 1.5; white-space: pre-wrap; word-break: break-word; outline: none; }
+.console { padding: 8px 12px; border-top: 1px solid var(--line); }
+.cl { min-height: 1.5em; }
+.ln { padding: 0 12px; min-height: 1.5em; border-left: 2px solid transparent; }
+.ln.s2 { background: var(--err-tint); border-left-color: color-mix(in srgb, var(--fail) 45%, transparent); }
+.ln.live::after { content: "▍"; color: var(--run); animation: pulse 1s steps(2) infinite; }
+.out.ts .ln::before { content: attr(data-t); color: var(--mute); margin-right: 1.5ch; font-size: 0.846rem; }
+.out.no1 .ln.s1, .out.no2 .ln.s2 { display: none; }
+.sep { padding: 6px 12px 2px; color: var(--warn); font-size: 0.846rem; text-transform: uppercase; letter-spacing: .06em; }
+.empty-out { padding: 6px 12px; color: var(--mute); }
+
+#empty { position: fixed; inset: 38px 0 0 0; display: grid; place-content: center; text-align: center; color: var(--mute); gap: 6px; }
+#empty h2 { margin: 0; color: var(--ink); font-size: 1.308rem; font-weight: 600; }
+#empty code { background: var(--panel); border: 1px solid var(--line); padding: 2px 8px; border-radius: 5px; color: var(--ink); }
+#help { position: fixed; right: 12px; top: 46px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; font-size: 0.923rem; box-shadow: 0 8px 30px rgba(0, 0, 0, .18); z-index: 5; display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; }
+#help kbd { font-size: .846rem; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; background: var(--sunk); }
+#toast { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 6px 14px; border-radius: 99px; font-size: 0.923rem; z-index: 6; }
+</style>
+</head>
+<body>
+<header id="top">
+  <div class="brand"><svg width="18" height="14" viewBox="0 0 18 14" aria-hidden="true"><circle cx="6" cy="7" r="5" fill="#6d5ae6"/><circle cx="12" cy="7" r="5" fill="#2fa56b" fill-opacity=".85"/></svg>duet</div>
+  <nav id="tags" aria-label="Workspaces"></nav>
+  <span class="grow"></span>
+  <span id="conn" class="off" role="status" aria-live="polite">connecting</span>
+  <button id="tests" data-act="view" title="Every test known here, with its history across runs (t)">tests</button>
+  <button id="arch" data-act="archived" title="Show the runs you have put away" hidden>archived</button>
+  <button id="notify" data-act="notify" title="Desktop notification on the first failure and when a run ends, while this tab is in the background">notify</button>
+  <button id="pin" data-act="pin" title="Keep the current run in front when a new one starts (p)">pin</button>
+  <button data-act="help" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts and settings">?</button>
+</header>
+<main id="tiles"><div id="master">
+  <section id="catalog" class="tile" aria-label="Test catalog" hidden>
+    <header class="th"><span class="rid">tests</span>
+      <select class="cws" aria-label="Workspace"></select><select class="ccfg" aria-label="Build configuration"></select>
+      <span class="grow"></span><span class="where csum"></span>
+      <button data-act="view" title="Back to the runs (t)" aria-label="Back to the runs">×</button>
+    </header>
+    <div class="sub cfil"></div>
+    <div class="body">
+      <div class="list" role="group" aria-label="Known tests">
+        <input class="cq" placeholder="find a test by name" spellcheck="false" aria-label="Find a test by name">
+        <div class="crows"></div>
+        <div class="more" data-act="cat-more" role="button" tabindex="0" hidden></div>
+      </div>
+      <div class="detail chist"><div class="hint">Pick a test to see how it did in every run.</div></div>
+    </div>
+  </section>
+</div><div id="stack"></div></main>
+<div id="empty" hidden>
+  <h2>No runs yet</h2>
+  <div>Start one from any terminal or agent session:</div>
+  <div><code>duet run</code></div>
+  <div>It shows up here the moment it starts.</div>
+</div>
+<div id="help" hidden>
+  <kbd>j</kbd> <span>next test</span> <kbd>k</kbd> <span>previous test</span>
+  <kbd>Esc</kbd> <span>back to the run overview</span>
+  <kbd>[</kbd> <span>previous run in front</span> <kbd>]</kbd> <span>next run in front</span>
+  <kbd>f</kbd> <span>follow the output</span> <kbd>/</kbd> <span>filter the output</span>
+  <kbd>n</kbd> <span>write a note</span> <kbd>c</kbd> <span>claim or release the test</span>
+  <kbd>x</kbd> <span>kill the selected running test</span>
+  <kbd>p</kbd> <span>pin the run in front</span>
+  <kbd>t</kbd> <span>the catalog of tests and their history</span>
+  <kbd>g</kbd> <span>group the tests by cause, program, module, or not at all</span>
+  <kbd>e</kbd> <span>jump to the failure in the output</span>
+  <label class="wide">font
+    <select id="font" aria-label="Font"></select>
+  </label>
+  <label class="wide"><input type="checkbox" id="liga"> ligatures (such as != and -> drawn as one sign)</label>
+  <label class="wide">text size
+    <select id="size" aria-label="Text size"><option value="12">small</option><option value="13">normal</option><option value="14">large</option><option value="15.5">larger</option><option value="17">largest</option></select>
+  </label>
+  <label class="wide">open source locations in
+    <select id="editor"><option value="vscode">VS Code</option><option value="cursor">Cursor</option><option value="zed">Zed</option><option value="idea">JetBrains</option><option value="">nothing</option></select>
+  </label>
+</div>
+<div id="toast" role="status" aria-live="polite" hidden></div>
+
+<script>
+'use strict';
+const $ = (s, el = document) => el.querySelector(s);
+const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const ICON = { passed: '✓', failed: '✗', timeout: '◷', running: '●', ignored: '–', interrupted: '◌' };
+const WORD = { passed: 'passed', failed: 'failed', timeout: 'timed out', running: 'running', ignored: 'skipped', interrupted: 'not finished' };
+
+// runs: id -> { v: run view, tests: [test view], rows: Map(i -> row element) }
+const S = { runs: new Map(), epoch: 0, human: '', master: null, pinned: false, sel: {}, ws: undefined, booted: false, dirty: new Set(), raf: 0, openPassed: {}, listq: {},
+  view: 'runs', showArchived: false,
+  cat: { ws: null, config: '', filter: 'all', sort: '', q: '', items: [], total: null, counts: {}, configs: [], busy: false, sel: null, sig: '',
+    group: ['program', 'module', 'flat'].includes(localStorage.duetCatGroup) ? localStorage.duetCatGroup : 'module', groups: null, pages: new Map() },
+  // How lists of tests are grouped: by shared cause, by test program, by program and module path, or not at all.
+  group: ['cause', 'program', 'module', 'flat'].includes(localStorage.duetGroup) ? localStorage.duetGroup : 'cause',
+  fold: new Map(), reveal: null, cmp: {}, open: new Set(), front: new Map(), tab: {},
+  // Which tab a test's pane is on, and how each kind of artifact file is shown.
+  ttab: {}, fxPref: JSON.parse(localStorage.duetFx || '{}'), fxWrap: localStorage.duetFxWrap === '1',
+  notify: localStorage.duetNotify === '1', editor: localStorage.duetEditor ?? 'vscode' };
+const tiles = new Map();
+
+function fmtDur(s) {
+  s = Math.max(0, s);
+  if (s < 1) return Math.round(s * 1000) + 'ms';
+  if (s < 60) return s.toFixed(1) + 's';
+  return Math.floor(s / 60) + 'm' + String(Math.floor(s % 60)).padStart(2, '0') + 's';
+}
+function fmtAgo(at) {
+  const d = Math.max(0, Date.now() / 1000 - at);
+  return d < 90 ? Math.round(d) + 's' : d < 5400 ? Math.round(d / 60) + 'm' : Math.round(d / 3600) + 'h';
+}
+function set(el, text) { if (el.textContent !== text) el.textContent = text; }
+function toast(msg, action) {
+  const t = $('#toast');
+  t.textContent = msg;
+  if (action) {
+    const b = document.createElement('button');
+    b.textContent = action.label;
+    b.onclick = () => { t.hidden = true; action.run(); };
+    t.appendChild(b);
+  }
+  t.hidden = false;
+  clearTimeout(toast.timer); toast.timer = setTimeout(() => { t.hidden = true; }, action ? 6000 : 2600);
+}
+async function post(path, body) {
+  try {
+    const r = await fetch(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    const j = await r.json();
+    if (j.text && path !== '/api/archive') toast(j.text);
+    return j;
+  } catch (e) { toast('the broker did not answer'); return { ok: false }; }
+}
+
+// ───────────── live sync ─────────────
+function connect() {
+  const es = new EventSource('/api/events');
+  es.addEventListener('hello', e => {
+    const d = JSON.parse(e.data);
+    if (S.epoch && S.epoch !== d.epoch) { S.runs.clear(); closeOutput(); }
+    S.epoch = d.epoch; S.human = d.human;
+    $('#conn').className = ''; set($('#conn'), 'live');
+  });
+  es.addEventListener('run', e => {
+    const v = JSON.parse(e.data);
+    let run = S.runs.get(v.id);
+    const fresh = !run;
+    if (run && S.booted) announce(run.v, v);
+    if (fresh) { run = { v, tests: new Map(), extra: new Map(), pages: {}, rows: new Map() }; S.runs.set(v.id, run); } else run.v = v;
+    // A running test that is no longer listed finished as a plain pass.
+    const going = new Set(v.running);
+    for (const t of run.tests.values()) if (t.status === 'running' && !going.has(t.i)) run.tests.delete(t.i);
+    if (v.state !== 'running' && run.wasRunning) run.pages = {};
+    run.wasRunning = v.state === 'running';
+    if (fresh && S.booted) onNewRun(v);
+    mark(v.id);
+  });
+  es.addEventListener('test', e => {
+    const t = JSON.parse(e.data);
+    const run = S.runs.get(t.run);
+    if (!run) return;
+    // Only failures, running tests, fixes, claims and noted tests are held; plain passes are not.
+    hold(run, t);
+    mark(t.run);
+  });
+  es.addEventListener('gone', e => {
+    const { id } = JSON.parse(e.data);
+    S.runs.delete(id);
+    if (O.run === id) closeOutput();
+    mark();
+  });
+  es.addEventListener('sync', () => {
+    if (!S.booted) { S.booted = true; applyHash(); }
+    mark();
+  });
+  es.onerror = () => { $('#conn').className = 'off'; set($('#conn'), 'reconnecting'); };
+}
+
+// Tells you what happened while the tab was in the background.
+function announce(before, v) {
+  if (!S.notify || !document.hidden || !('Notification' in window) || Notification.permission !== 'granted') return;
+  const c = v.counts, g = v.changes;
+  if (before.state === 'running' && v.state !== 'running' && S.view === 'catalog' && v.workspace === S.cat.ws) loadCatalog(true);
+  if (before.state === 'running' && v.state !== 'running') {
+    const delta = [g.regressed && `${g.regressed} regressed`, g.fixed && `${g.fixed} fixed`].filter(Boolean).join(', ');
+    new Notification(`${v.id} ${v.state}: ${c.failed ? c.failed + ' failed' : c.passed + ' passed'}`, { body: (delta ? delta + '\n' : '') + v.cmd_line, tag: v.id });
+  } else if (v.state === 'running' && !before.counts.failed && c.failed) {
+    new Notification(`${v.id}: first failure`, { body: v.cmd_line, tag: v.id + 'f' });
+  }
+}
+
+// Only failures, running tests, fixes, claims and noted tests are held; plain passes are not.
+function hold(run, t) {
+  const keep = t.section === 'failed' || t.section === 'running' || t.section === 'fixed' || t.claim || run.v.notes.some(n => n.test === t.i);
+  if (keep) run.tests.set(t.i, t); else run.tests.delete(t.i);
+  if (run.extra.has(t.i) || S.sel[t.run] === t.i) run.extra.set(t.i, t);
+}
+
+// A run that is not in the broker's memory sends only its header; its notable tests are fetched when its tile opens.
+function brief(run) {
+  if (run.briefed) return;
+  run.briefed = true;
+  fetch('/api/brief?run=' + run.v.id).then(r => r.json()).then(j => {
+    for (const t of j.tests || []) if (!run.tests.has(t.i)) hold(run, t);
+    mark(run.v.id);
+  }).catch(() => { run.briefed = false; });
+}
+
+function onNewRun(v) {
+  // Like a tiling window manager: a new run takes the main area, unless pinned or you are typing.
+  const typing = document.activeElement && document.activeElement.tagName === 'INPUT';
+  if (!S.pinned && !typing && (!S.ws || S.ws === v.workspace)) setMaster(v.id);
+}
+
+function mark(id) {
+  if (id) S.dirty.add(id); else for (const k of S.runs.keys()) S.dirty.add(k);
+  if (!S.raf) S.raf = requestAnimationFrame(render);
+}
+
+function setMaster(id) {
+  if (S.master === id) return;
+  if (S.master) S.dirty.add(S.master);
+  S.master = id;
+  mark(id);
+  writeHash();
+}
+
+function select(id, i) {
+  setMaster(id);
+  S.sel[id] = i;
+  mark(id);
+  writeHash();
+}
+
+function writeHash() {
+  if (!S.booted) return;
+  const i = S.master ? S.sel[S.master] : null;
+  const frag = S.master ? '#' + S.master + (i != null ? '/n' + i : '') : ' ';
+  history.replaceState(null, '', frag);
+}
+
+function applyHash() {
+  const m = /^#(r\d+)(?:\/n(\d+))?/.exec(location.hash);
+  if (m && S.runs.has(m[1])) {
+    S.master = m[1];
+    if (m[2]) S.sel[m[1]] = +m[2];
+  }
+}
+
+// ───────────── layout ─────────────
+function render() {
+  S.raf = 0;
+  const all = [...S.runs.values()].sort((a, b) => b.v.n - a.v.n);
+  renderTags(all);
+  const put = all.filter(r => r.v.archived).length;
+  $('#arch').hidden = !put; set($('#arch'), `archived ${put}`); $('#arch').classList.toggle('on', S.showArchived && put > 0);
+  $('#tests').classList.toggle('on', S.view === 'catalog');
+  const vis = all.filter(r => (S.showArchived || !r.v.archived) && (!S.ws || r.v.workspace === S.ws));
+  $('#catalog').hidden = S.view !== 'catalog';
+  if (S.view === 'catalog') renderCatalog();
+  $('#empty').hidden = vis.length > 0;
+  if (!vis.some(r => r.v.id === S.master)) {
+    const live = vis.find(r => r.v.state === 'running');
+    S.master = vis.length ? (live || vis[0]).v.id : null;
+  }
+  const want = new Set(vis.map(r => r.v.id));
+  for (const [id, el] of tiles) if (!want.has(id)) { el.remove(); tiles.delete(id); }
+
+  S.front = new Map();
+  for (const r of vis) if (r.v.id !== S.master && !S.front.has(r.v.workspace)) S.front.set(r.v.workspace, r.v.id);
+  for (const r of vis) { const el = tiles.get(r.v.id); if (el && el._open !== isExpanded(r.v)) S.dirty.add(r.v.id); }
+  const masterEl = $('#master'), stackEl = $('#stack');
+  const stackOrder = [];
+  for (const r of vis) {
+    const el = tile(r.v.id);
+    const parent = r.v.id === S.master ? masterEl : stackEl;
+    if (el.parentElement !== parent) { parent.appendChild(el); S.dirty.add(r.v.id); }
+    if (parent === stackEl) stackOrder.push(el);
+  }
+  // Reorder the stack only when it actually changed, so scroll positions survive.
+  const current = [...stackEl.children];
+  if (current.length !== stackOrder.length || current.some((el, k) => el !== stackOrder[k])) {
+    for (const el of stackOrder) stackEl.appendChild(el);
+  }
+  $('#tiles').classList.toggle('split', stackOrder.length > 0);
+  stackEl.hidden = stackOrder.length === 0;
+
+  for (const id of S.dirty) {
+    const run = S.runs.get(id), el = tiles.get(id);
+    if (run && el) renderTile(run, el);
+  }
+  S.dirty.clear();
+  renderTitle();
+}
+
+// In the stack, a run is shown in full while it is running, when it is the newest
+// of its workspace, or when you opened it; the rest are one-line strips.
+const isExpanded = v => v.id === S.master || v.state === 'running' || S.front.get(v.workspace) === v.id || S.open.has(v.id);
+
+function setFavicon(color) {
+  const href = `data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='6.5' fill='%23${color}'/%3E%3C/svg%3E`;
+  const link = $('link[rel=icon]');
+  if (link.href !== href) link.href = href;
+}
+
+function renderTags(all) {
+  const byWs = new Map();
+  for (const r of all) byWs.set(r.v.workspace, r.v.ws_name);
+  if (S.ws === undefined) S.ws = localStorage.duetWs || null;
+  if (S.ws && !byWs.has(S.ws)) S.ws = null;
+  const html = byWs.size < 2 ? '' :
+    `<button data-act="ws" data-ws="" class="${S.ws ? '' : 'on'}">all</button>` +
+    [...byWs].map(([ws, name]) => `<button data-act="ws" data-ws="${h(ws)}" class="${S.ws === ws ? 'on' : ''}" title="${h(ws)}">${h(name)}</button>`).join('');
+  const tags = $('#tags');
+  if (tags.innerHTML !== html) tags.innerHTML = html;
+}
+
+// ───────────── catalog: every known test, and each one's history ─────────────
+function openCatalog(ws, config, handle) {
+  const front = S.runs.get(S.master);
+  S.view = 'catalog';
+  // A test picked in one workspace means nothing in another.
+  if (ws && ws !== S.cat.ws) { S.cat.sel = null; S.cat.hist = null; }
+  S.cat.ws = ws || S.cat.ws || S.ws || (front ? front.v.workspace : null) || [...S.runs.values()].map(r => r.v.workspace)[0] || null;
+  if (config != null) S.cat.config = config;
+  if (handle) S.cat.sel = handle;
+  loadCatalog(true);
+  if (S.cat.sel) loadHistory();
+}
+
+function loadCatalog(reset) {
+  const c = S.cat;
+  if (!c.ws) return;
+  if (reset) { c.items = []; c.total = null; c.groups = null; c.pages = new Map(); }
+  if (c.busy) { c.again = true; return; }
+  c.busy = true;
+  // Grouped, the broker sends how many tests each module holds; the tests of a group come when it is unfolded.
+  const grouped = c.group !== 'flat';
+  const q = new URLSearchParams({ ws: c.ws, config: c.config, sec: c.filter, find: c.q, sort: c.sort, after: c.items.length, tail: PAGE });
+  fetch((grouped ? '/api/catalog/groups?' : '/api/catalog?') + q).then(r => r.json()).then(j => {
+    if (!j.ok) return;
+    if (grouped) c.groups = j.groups; else c.items.push(...j.tests);
+    c.total = j.total; c.counts = j.counts; c.configs = j.configs; c.config = j.config;
+  }).catch(() => {}).finally(() => { c.busy = false; if (c.again) { c.again = false; loadCatalog(true); } mark(); });
+}
+
+// The tests of one group of the catalog, a page at a time.
+function loadCatPage(page, again) {
+  const c = S.cat;
+  if (!page || page.busy || (!again && page.total != null && page.items.length >= page.total)) return;
+  page.busy = true;
+  const q = new URLSearchParams({ ws: c.ws, config: c.config, sec: c.filter, find: c.q, sort: c.sort, bin: page.bin, after: page.items.length, tail: PAGE });
+  if (page.mod != null) q.set('module', page.mod);
+  fetch('/api/catalog?' + q).then(r => r.json()).then(j => {
+    if (j.ok) { page.items.push(...j.tests); page.total = j.total; } else page.total = page.items.length;
+  }).catch(() => { page.total = page.items.length; }).finally(() => { page.busy = false; mark(); });
+}
+
+function loadHistory() {
+  const c = S.cat;
+  c.hist = null;
+  fetch('/api/history?' + new URLSearchParams({ ws: c.ws, test: c.sel })).then(r => r.json()).then(j => { c.hist = j.ok ? j.data : { error: j.text }; mark(); }).catch(() => {});
+}
+
+// From a line of a test's history to that test inside that run.
+function openRunTest(runId, handle) {
+  fetch(`/api/tests?run=${runId}&test=${handle}`).then(r => r.json()).then(j => {
+    const t = j.tests && j.tests[0], run = S.runs.get(runId);
+    if (!t || !run) { toast(j.text || 'that run is gone'); return; }
+    run.extra.set(t.i, t);
+    S.view = 'runs';
+    if (run.v.archived) S.showArchived = true;
+    select(runId, t.i);
+  }).catch(() => {});
+}
+
+const spark = (recent, big) => `<span class="spark${big ? ' big' : ''}">${[...recent].map(ch => `<i class="${ch}"></i>`).join('')}</span>`;
+
+function renderCatalog() {
+  const c = S.cat, el = $('#catalog');
+  const wss = new Map();
+  for (const r of S.runs.values()) wss.set(r.v.workspace, r.v.ws_name);
+  const wsHtml = [...wss].map(([ws, name]) => `<option value="${h(ws)}">${h(name)}</option>`).join('');
+  const cws = $('.cws', el);
+  if (cws._html !== wsHtml) { cws.innerHTML = wsHtml; cws._html = wsHtml; }
+  if (c.ws) cws.value = c.ws;
+  const cfgHtml = (c.configs.length ? c.configs : [c.config || 'default']).map(n => `<option>${h(n)}</option>`).join('');
+  const ccfg = $('.ccfg', el);
+  if (ccfg._html !== cfgHtml) { ccfg.innerHTML = cfgHtml; ccfg._html = cfgHtml; }
+  ccfg.value = c.config;
+
+  const n = c.counts, chips = [['all', 'all', n.all, 'Every test in the code'], ['failing', 'failing', n.failing, 'Their last result is a failure'],
+    ['unstable', 'unstable', n.unstable, 'Their result flipped although the code was identical'], ['never', 'never run', n.never, 'Listed by nextest, never run through duet'],
+    ['ignored', 'ignored', n.ignored, 'Marked #[ignore]'], ['gone', 'removed', n.gone, 'Listed once, but no longer in the code']];
+  const fil = chips.filter(([f, , k]) => f === 'all' || k).map(([f, label, k, tip]) =>
+    `<button data-act="cat-filter" data-f="${f}" class="${c.filter === f ? 'on' : ''}" title="${tip}">${label} ${(k || 0).toLocaleString()}</button>`).join('') +
+    `<span class="gby">group by</span>` + [['program', 'program', 'By test program (the test binary)'], ['module', 'module', 'By test program, then by the module path in the test names'], ['flat', 'nothing', 'One plain list']].map(([by, label, tip]) =>
+      `<button class="gb${c.group === by ? ' on' : ''}" data-act="cat-group" data-by="${by}" title="${tip} (g)" aria-pressed="${c.group === by}">${label}</button>`).join('') +
+    `<label>sort <select class="csort"><option value="">failing first</option><option value="duration">slowest first</option><option value="fails">most failures</option><option value="recent">latest run</option></select></label>`;
+  const filEl = $('.cfil', el);
+  if (filEl._html !== fil) { filEl.innerHTML = fil; filEl._html = fil; $('.csort', el).value = c.sort; }
+  set($('.csum', el), n.all != null ? `${n.all.toLocaleString()} tests · ${(n.passing || 0).toLocaleString()} passing · ${(n.failing || 0).toLocaleString()} failing` : '');
+
+  const catRow = (t, depth, look) => {
+    const cls = { failing: 'failing', passing: 'passing', gone: 'gone', 'never run': 'never', ignored: 'never' }[t.state];
+    const icon = { failing: ICON.failed, passing: ICON.passed, gone: '∅', 'never run': '·', ignored: ICON.ignored }[t.state];
+    const about = t.runs ? `${t.runs} run${t.runs === 1 ? '' : 's'}${t.fails ? `, ${t.fails} failed` : ''}` : t.state;
+    return `<div class="row crow ${cls}${c.sel === t.handle ? ' sel' : ''}" style="padding-left:${10 + depth * INDENT}px" data-act="cat-open" data-h="${t.handle}" role="button" tabindex="0" aria-pressed="${c.sel === t.handle}">` +
+      `<span class="st" title="${t.state}">${icon}</span><span class="hd">${t.handle}</span><span class="nm np" title="${h(t.binary_id + ' ' + t.name)}">${nameHtml(t, look)}</span>${binHtml(t, look)}` +
+      `${t.unstable ? '<span class="chg unstable" title="its result flipped although the code was identical">unstable</span>' : ''}` +
+      `<span class="msg">${t.last && t.last.summary ? h(t.last.summary) : ''}</span>${spark(t.recent || '')}<span class="state">${about}</span><span class="du">${t.runs ? fmtDur(t.last_ms / 1000) : ''}</span></div>`;
+  };
+  let rows = '';
+  if (c.group === 'flat') rows = c.items.map(t => catRow(t, 0, 'full')).join('');
+  else if (c.groups) {
+    // Programs, then modules, each with how many tests it holds and how many of them are failing.
+    const mode = c.group, look = mode === 'module' ? 'leaf' : 'name', by = new Map();
+    for (const e of c.groups) {
+      const mod = mode === 'module' ? e.module : '', key = groupKey(e.bin, mod);
+      let leaf = by.get(key);
+      if (!leaf) by.set(key, leaf = { bin: e.bin, mod, n: 0, bad: 0 });
+      leaf.n += e.n; leaf.bad += e.failing;
+    }
+    const laid = layout(buildTree(mode, [...by.values()]), `cat|${c.ws}|${mode}`, c.total || 0, (node, gid, depth, out) => {
+      const own = node.leaves.reduce((sum, l) => sum + l.n, 0);
+      if (!own) return;
+      let page = c.pages.get(gid);
+      if (!page) { c.pages.set(gid, page = { bin: node.bin, mod: mode === 'module' ? node.mod : null, items: [], total: null, busy: false }); loadCatPage(page); }
+      for (const t of page.items) out.push({ t, depth });
+      const rest = (page.total ?? own) - page.items.length;
+      if (page.busy && !page.items.length) out.push({ note: 'loading…', depth });
+      else if (rest > 0) out.push({ more: gid, rest, busy: page.busy, depth });
+    });
+    rows = laid.map(it => it.gid ?
+      `<div class="gh${it.open ? '' : ' folded'}" style="padding-left:${10 + it.depth * INDENT}px" data-act="fold" data-g="${h(it.gid)}" data-open="${it.open ? 1 : ''}" role="button" tabindex="0" aria-expanded="${it.open}" title="${h(it.tip)}">` +
+        headHtml(it, it.bad ? `<span class="bad">${it.bad.toLocaleString()} failing</span> · ` : '') + '</div>' :
+      it.t ? catRow(it.t, it.depth, look) :
+      it.more ? `<div class="more" style="padding-left:${32 + it.depth * INDENT}px" data-act="cat-more-group" data-k="${h(it.more)}" data-sec="group" role="button" tabindex="0">${it.busy ? 'loading…' : `show ${Math.min(PAGE, it.rest).toLocaleString()} more of ${it.rest.toLocaleString()}`}</div>` :
+      `<div class="more" style="padding-left:${32 + it.depth * INDENT}px" data-sec="">${it.note}</div>`).join('');
+  }
+  const rowsEl = $('.crows', el);
+  if (rowsEl._html !== rows) { rowsEl.innerHTML = rows || `<div class="hint">${c.total === 0 ? (n.all ? 'No test matches.' : 'Nothing is known here yet. Tests appear after the first <code>duet run</code>.') : 'loading…'}</div>`; rowsEl._html = rows; }
+  const rest = c.group === 'flat' ? (c.total ?? 0) - c.items.length : 0, more = $('.more[data-act=cat-more]', el);
+  more.hidden = rest <= 0;
+  set(more, c.busy ? 'loading…' : `show ${Math.min(PAGE, rest).toLocaleString()} more of ${rest.toLocaleString()}`);
+
+  // One test across runs.
+  const d = $('.chist', el), x = c.hist;
+  let html = '<div class="hint">Pick a test to see how it did in every run.</div>';
+  if (c.sel && !x) html = '<div class="hint">loading…</div>';
+  else if (x && x.error) html = `<div class="hint">${h(x.error)}</div>`;
+  else if (x) {
+    const stats = x.runs ? `<b>${x.runs}</b> run${x.runs === 1 ? '' : 's'} · <b>${x.fails}</b> failed · <b>${x.flips}</b> change${x.flips === 1 ? '' : 's'} of verdict` +
+      (x.unstable ? ` · <span class="note">${x.unstable} on identical code: unstable</span>` : '') : (x.ignored ? 'Ignored: it has never run.' : 'It has never run.');
+    const now = x.last.map(l => `<div>now <b>${l.status === 'passed' ? 'passing' : 'failing'}</b> under ${h(l.config)} (as of ${l.run})${l.summary ? ' — ' + h(l.summary) : ''}</div>`).join('');
+    const oldestFirst = [...x.entries].reverse();
+    const line = oldestFirst.slice(-60).map(e => e.status === 'passed' ? 'P' : e.status === 'timeout' ? 'T' : 'F').join('');
+    html = `<div class="dh"><span class="hd">${x.handle}</span><span class="nm">${h(x.label)}</span></div>` +
+      `<div class="hstat">${stats}${now}</div>` + (line ? `<div class="hstat">${spark(line, true)}<div>oldest to newest</div></div>` : '') +
+      `<div class="hrows">` + x.entries.map(e => {
+        const link = e.exists ? ` data-act="run-test" data-run="${e.run}" data-h="${x.handle}" role="button" tabindex="0" title="Open this test in ${e.run}"` : ' title="This run was deleted; only its result is kept"';
+        const note = e.same_code ? '<span class="note">flipped on identical code</span> ' : e.flipped ? '<span class="note">changed</span> ' : '';
+        return `<div class="it"${link}><span class="hd">${e.run}</span><span class="dim" data-ago="${e.at}"></span><span class="${e.status}">${e.status === 'timeout' ? 'timed out' : e.status}${e.attempt > 1 ? ' (try ' + e.attempt + ')' : ''}</span>` +
+          `<span class="du">${fmtDur(e.ms / 1000)}</span><span class="dim">${note}${h(e.config)}${e.code ? ' · ' + h(e.code) : ''}${e.exists ? (e.archived ? ' · archived' : '') : ' · run deleted'}</span></div>`;
+      }).join('') + `</div>`;
+  }
+  if (d._html !== html) { d.innerHTML = html; d._html = html; }
+}
+
+function renderTitle() {
+  const run = S.runs.get(S.master);
+  if (!run) { document.title = 'duet'; setFavicon('9b978e'); return; }
+  setFavicon(run.v.counts.failed || run.v.state === 'failed' ? 'c4352b' : run.v.state === 'running' ? '2b68d8' : run.v.state === 'passed' ? '23855a' : '9b978e');
+  const c = run.v.counts;
+  const mark = run.v.state === 'running' ? '●' : run.v.state === 'passed' ? '✓' : '✗';
+  document.title = `${mark} ${run.v.id} ${c.failed ? c.failed + ' failed' : c.done + '/' + c.total} — duet`;
+}
+
+// ───────────── grouping ─────────────
+const GROUP_BY = [['cause', 'cause', 'Failures that share a cause under one heading'], ['program', 'program', 'By test program (the test binary)'],
+  ['module', 'module', 'By test program, then by the module path in the test names'], ['flat', 'nothing', 'One plain list']];
+const GROUP_BUTTONS = GROUP_BY.map(([by, label, tip]) => `<button data-act="group" data-by="${by}" title="${tip} (g)">${label}</button>`).join('');
+const AUTO_OPEN = 50, INDENT = 14;
+const cmpStr = (a, b) => a < b ? -1 : a > b ? 1 : 0;
+const groupKey = (bin, mod) => bin + '\n' + mod;
+
+// Builds the tree a list is drawn as: test programs, then (by module) the modules inside them.
+// `leaves` are the places that hold tests, { bin, mod, n, ... }. A node that only wraps one
+// other node is drawn together with it, so `ir`, `definition`, `walk` become `ir::definition::walk`.
+function buildTree(mode, leaves) {
+  const root = { kids: new Map(), leaves: [], n: 0 };
+  for (const leaf of leaves) {
+    const path = mode === 'module' && leaf.mod ? leaf.mod.split('::') : [];
+    let node = root;
+    for (let k = 0; k <= path.length; k++) {
+      const part = k ? path[k - 1] : leaf.bin;
+      let kid = node.kids.get(part);
+      if (!kid) node.kids.set(part, kid = { program: k === 0, label: part, sub: '', bin: leaf.bin, mod: path.slice(0, k).join('::'), kids: new Map(), leaves: [], n: 0, bad: 0 });
+      kid.n += leaf.n; kid.bad += leaf.bad || 0;
+      node = kid;
+    }
+    node.leaves.push(leaf);
+  }
+  const squash = node => {
+    for (const kid of node.kids.values()) squash(kid);
+    while (node.label != null && node.kids.size === 1 && !node.leaves.length) {
+      const [kid] = node.kids.values();
+      if (node.program) node.sub = kid.label; else node.label += '::' + kid.label;
+      node.mod = kid.mod; node.kids = kid.kids; node.leaves = kid.leaves;
+    }
+  };
+  squash(root);
+  return root;
+}
+
+// A group is unfolded if you said so; otherwise as the list it is in suggests.
+function groupOpen(gid, auto) {
+  const said = S.fold.get(gid);
+  return said != null ? said : auto;
+}
+
+// The one test under a node, when the page holds it.
+function onlyTest(node) {
+  for (const leaf of node.leaves) if (leaf.tests && leaf.tests.length) return leaf.tests[0];
+  for (const kid of node.kids.values()) { const t = onlyTest(kid); if (t) return t; }
+  return null;
+}
+
+// The rows of a tree from top to bottom. `members` adds the tests that sit directly in a node.
+function layout(root, prefix, total, members) {
+  const out = [];
+  const walk = (node, depth) => {
+    // What starts unfolded: everything in a short list, nothing in a long one (it starts as an
+    // outline). Inside a group you opened, its small groups, unless there are too many of them.
+    let small = 0;
+    for (const kid of node.kids.values()) if (kid.n <= AUTO_OPEN) small += kid.n;
+    for (const kid of [...node.kids.values()].sort((a, b) => cmpStr(a.label, b.label))) {
+      // A group of one test needs no heading: the test is drawn in its place, with the rest of its path.
+      const lone = kid.n === 1 ? onlyTest(kid) : null;
+      if (lone) {
+        const mod = lone.module || '', under = node.mod || '';
+        out.push(depth ? { t: lone, depth, look: 'rel', rel: under && mod.length > under.length ? mod.slice(under.length + 2) : mod } : { t: lone, depth, look: 'full' });
+        continue;
+      }
+      const gid = `${prefix}|${kid.bin}|${kid.mod}`;
+      const open = groupOpen(gid, depth === 0 ? total <= AUTO_OPEN : kid.n <= AUTO_OPEN && small <= 2 * AUTO_OPEN);
+      const title = (kid.program ? `<span class="gp">${h(kid.label)}</span>` + (kid.sub ? ` <span class="gs">›</span> ${h(kid.sub)}` : '') : h(kid.label));
+      out.push({ gid, node: kid, depth, open, n: kid.n, bad: kid.bad, title, tip: kid.bin + (kid.mod ? ' ' + kid.mod : '') });
+      if (open) { walk(kid, depth + 1); members(kid, gid, depth + 1, out); }
+    }
+  };
+  walk(root, 0);
+  return out;
+}
+
+// Gathers tests into the places a tree is built from.
+function leavesOf(tests, mode) {
+  const by = new Map();
+  for (const t of tests) {
+    const mod = mode === 'module' ? t.module || '' : '', key = groupKey(t.binary_id, mod);
+    let leaf = by.get(key);
+    if (!leaf) by.set(key, leaf = { bin: t.binary_id, mod, n: 0, tests: [] });
+    leaf.n++; leaf.tests.push(t);
+  }
+  return [...by.values()];
+}
+
+// A test's name: the module path dimmed, then the test itself. Inside a module group only the test is shown.
+function nameHtml(t, look, rel) {
+  const mod = t.module || '', name = t.name || t.label || '', path = look === 'leaf' ? '' : look === 'rel' ? rel || '' : mod;
+  return (path ? `<i class="mp"><bdi>${h(path)}::</bdi></i>` : '') + `<span class="tn">${h(mod ? name.slice(mod.length + 2) : name)}</span>`;
+}
+const binHtml = (t, look) => look === 'full' && t.binary_id ? `<span class="bn"><span>${h(t.binary_id)}</span></span>` : '';
+const headHtml = (it, extra) => it.cause ? `<span class="gn">×${it.n}</span><span class="gt">${it.title}</span>` :
+  `<span class="gt">${it.title}</span><span class="gc">${extra || ''}<b>${it.n.toLocaleString()}</b>${it.of > it.n ? ` of ${it.of.toLocaleString()}` : ''}</span>`;
+
+// Failures that share a cause go under one heading, largest first; a cause of one test needs none.
+function causeLayout(tests, prefix, sigOf, titleOf) {
+  const groups = new Map();
+  for (const t of tests) {
+    const key = sigOf(t);
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(t);
+  }
+  const out = [], singles = [];
+  for (const [key, members] of [...groups].sort((a, b) => b[1].length - a[1].length)) {
+    if (members.length < 2) { singles.push({ t: members[0], depth: 0, look: 'full' }); continue; }
+    const gid = `${prefix}|${key}`, open = groupOpen(gid, tests.length <= AUTO_OPEN), title = titleOf(members);
+    out.push({ gid, cause: true, depth: 0, open, n: members.length, title: h(title), tip: title });
+    if (open) for (const t of members) out.push({ t, depth: 1, look: 'full' });
+  }
+  return out.concat(singles);
+}
+
+// Where a run's tests sit, by program and module. The broker counts them, since it holds every test.
+function loadGroups(run) {
+  const v = run.v, c = v.counts, sig = [v.state, c.total, c.done, c.failed].join('/');
+  const g = run.groups || (run.groups = { sig: null, list: null, totals: new Map(), busy: false, at: 0, timer: 0 });
+  if (g.busy || g.sig === sig) return;
+  // A live run changes all the time; asking every other second is enough.
+  if (v.state === 'running' && Date.now() - g.at < 2000) { if (!g.timer) g.timer = setTimeout(() => { g.timer = 0; mark(v.id); }, 2000); return; }
+  g.busy = true; g.at = Date.now();
+  fetch('/api/groups?run=' + v.id).then(r => r.json()).then(j => {
+    if (!j.ok) return;
+    g.list = j.groups; g.totals = new Map();
+    for (const e of j.groups) {
+      // Every test counts towards its module and each module around it, up to the program.
+      const n = e.failed + e.running + e.fixed + e.passed + e.other, path = e.module ? e.module.split('::') : [];
+      for (let k = 0; k <= path.length; k++) { const key = groupKey(e.bin, path.slice(0, k).join('::')); g.totals.set(key, (g.totals.get(key) || 0) + n); }
+    }
+  }).catch(() => {}).finally(() => { g.busy = false; g.sig = sig; mark(v.id); });
+}
+
+function tile(id) {
+  let el = tiles.get(id);
+  if (el) return el;
+  el = document.createElement('section');
+  el.dataset.run = id;
+  el.innerHTML = `
+    <header class="th" data-act="focus" tabindex="0">
+      <span class="rid"></span><span class="chip state"></span>
+      <code class="cmd"></code><span class="where"></span><span class="mini"></span>
+      <span class="grow"></span>
+      <span class="who"></span><span class="elapsed mono"></span>
+      <span class="acts">
+        <button class="danger" data-act="cancel" title="Stop this run, as Ctrl-C would">cancel</button>
+        <button data-act="rerun-failed" title="Start a new run with only the failed tests">rerun failed</button>
+        <button data-act="rerun" title="Start the same run again">rerun</button>
+        <button data-act="restore" title="Bring this run back into view">restore</button>
+        <button class="danger" data-act="delete" title="Delete this run and its recorded output for good">delete</button>
+        <button data-act="dismiss" title="Put this run away. It stays on disk and in the tests' history." aria-label="Archive this run">×</button>
+      </span>
+    </header>
+    <div class="bar"><i class="p"></i><i class="f"></i><i class="r"></i></div>
+    <div class="sub"><span class="counts"></span><span class="scope"></span><span class="grow"></span><span class="actors"></span></div>
+    <div class="body">
+      <div class="list" role="group" aria-label="Tests">
+        <input class="lq" placeholder="find a test by name" spellcheck="false" aria-label="Find a test by name">
+        <div class="lt" role="group" aria-label="Group the tests"><span>group by</span>${GROUP_BUTTONS}</div>
+        <div class="problem" hidden></div>
+        <div class="sec" data-sec="failed"><div class="sh"></div><div class="rows"></div><div class="more" data-act="more" role="button" tabindex="0" hidden></div></div>
+        <div class="sec" data-sec="running"><div class="sh"></div><div class="rows"></div><div class="more" data-act="more" role="button" tabindex="0" hidden></div></div>
+        <div class="sec" data-sec="fixed"><div class="sh"></div><div class="rows"></div><div class="more" data-act="more" role="button" tabindex="0" hidden></div></div>
+        <div class="sec" data-sec="passed"><div class="sh" data-act="toggle" data-sec="passed" role="button" tabindex="0"></div><div class="rows"></div><div class="more" data-act="more" role="button" tabindex="0" hidden></div></div>
+        <div class="sec" data-sec="other"><div class="sh" data-act="toggle" data-sec="other" role="button" tabindex="0"></div><div class="rows"></div><div class="more" data-act="more" role="button" tabindex="0" hidden></div></div>
+        <div class="sec" data-sec="found"><div class="sh"></div><div class="rows"></div><div class="more" data-act="more" role="button" tabindex="0" hidden></div></div>
+      </div>
+      <div class="detail"></div>
+    </div>`;
+  el._secs = {};
+  for (const sec of el.querySelectorAll('.sec')) el._secs[sec.dataset.sec] = sec;
+  tiles.set(id, el);
+  return el;
+}
+
+function renderTile(run, el) {
+  const v = run.v, c = v.counts, isMaster = v.id === S.master;
+  const open = isExpanded(v);
+  el._open = open;
+  el.className = `tile state-${v.state}` + (open ? '' : ' strip');
+  // A strip says how the run went. A run that never reached its tests says so on its chip.
+  const g0 = v.changes, mini = [];
+  if (c.failed) mini.push(`<span class="bad">${c.failed.toLocaleString()} failed</span>`);
+  else if (c.passed) mini.push(`<span class="good">${c.passed.toLocaleString()} passed</span>`);
+  if (!c.failed && c.interrupted) mini.push(`${c.interrupted.toLocaleString()} not finished`);
+  if (g0.regressed) mini.push(`<span class="bad">${g0.regressed} regressed</span>`);
+  if (g0.fixed) mini.push(`<span class="good">${g0.fixed} fixed</span>`);
+  mini.push(`<span data-ago="${v.started_at}"></span>`);
+  const miniEl = $('.mini', el), miniHtml = mini.join(' · ');
+  if (miniEl._html !== miniHtml) { miniEl.innerHTML = miniHtml; miniEl._html = miniHtml; }
+
+  set($('.rid', el), v.id);
+  set($('.chip.state', el), v.label);
+  // Every command starts the same way; a strip has no room to repeat it.
+  set($('.cmd', el), open ? v.cmd_line : v.cmd_line.replace(/^cargo nextest run ?/, '') || 'the whole suite');
+  $('.cmd', el).title = v.cwd;
+  set($('.where', el), v.ws_name + (v.tree ? ` · ${v.tree}` : '') + (v.parent ? ` · rerun of ${v.parent}` : ''));
+  $('.where', el).title = v.dirty && v.dirty.length ? 'uncommitted: ' + v.dirty.join(', ') : v.tree ? 'no uncommitted changes' : 'not a git checkout';
+  set($('.who', el), 'by ' + v.actor);
+  const elapsed = $('.elapsed', el);
+  if (v.ended_at) { delete elapsed.dataset.since; set(elapsed, fmtDur(v.ended_at - v.started_at)); }
+  else elapsed.dataset.since = v.started_at;
+  $('[data-act=cancel]', el).hidden = v.state !== 'running';
+  $('[data-act=rerun-failed]', el).hidden = v.state === 'running' || !c.failed;
+  $('[data-act=rerun]', el).hidden = v.state === 'running';
+  $('[data-act=dismiss]', el).hidden = v.state === 'running' || v.archived;
+  $('[data-act=restore]', el).hidden = !v.archived;
+  $('[data-act=delete]', el).hidden = !v.archived;
+  el.classList.toggle('archived', !!v.archived);
+  el.hidden = S.view === 'catalog' && isMaster;
+
+  const total = Math.max(c.total, 1);
+  $('.bar .p', el).style.width = (100 * (c.passed + c.ignored) / total) + '%';
+  $('.bar .f', el).style.width = (100 * c.failed / total) + '%';
+  $('.bar .r', el).style.width = (100 * c.running / total) + '%';
+
+  const building = v.state === 'running' && !v.tests_at;
+  const parts = [building ? `<span class="going">building</span>${v.doing ? ` · <span class="doing">${h(v.doing)}</span>` : ''}` :
+    !c.total ? 'no test ran' : `<b>${c.done}</b>/${c.total}`];
+  if (c.failed) parts.push(`<span class="bad"><b>${c.failed}</b> failed${c.timeout ? ` (${c.timeout} timed out)` : ''}</span>`);
+  if (c.passed) parts.push(`<span class="good">${c.passed} passed${c.flaky ? ` (${c.flaky} flaky)` : ''}</span>`);
+  if (c.running) parts.push(`<span class="going">${c.running} running</span>`);
+  if (c.ignored) parts.push(`${c.ignored} skipped`);
+  if (c.interrupted) parts.push(`${c.interrupted} not finished`);
+  if (c.not_run) parts.push(`${c.not_run} not run`);
+  if (v.state === 'running' && c.done > 20) {
+    // Throughput so far, and what that means for the rest.
+    const rate = c.done / Math.max(0.5, Date.now() / 1000 - v.started_at), left = (c.total - c.done) / rate;
+    parts.push(`${rate >= 10 ? Math.round(rate).toLocaleString() : rate.toFixed(1)}/s` + (c.total > c.done ? `, about ${fmtDur(left)} left` : ''));
+  }
+  $('.chip.state', el).title = {
+    running: building ? 'cargo is building, or nextest is listing the tests' : 'Tests are running',
+    passed: 'Every test passed', failed: v.problem || 'At least one test failed',
+    cancelled: `Stopped by ${v.cancel_by || 'someone'} before it finished`,
+    lost: 'Its runner went away before nextest finished: it was killed, or the broker was restarted mid-run. Results from then on are missing.',
+  }[v.state] + (v.exit_code ? ` (exit code ${v.exit_code})` : '');
+  if (v.cancel_by) parts.push(`cancelled by ${h(v.cancel_by)}`);
+  const g = v.changes, vs = [];
+  if (g.fixed) vs.push(`<span class="good">${g.fixed} fixed</span>`);
+  if (g.regressed) vs.push(`<span class="bad">${g.regressed} regressed</span>`);
+  if (g.new_failure) vs.push(`${g.new_failure} new`);
+  if (g.still_failing) vs.push(`${g.still_failing} still failing`);
+  if (vs.length) parts.push(`<span class="vs" data-act="compare" title="Compare with an earlier run">vs earlier: ${vs.join(', ')}${g.unstable ? ` (${g.unstable} unstable)` : ''}</span>`);
+  const counts = $('.counts', el), html = parts.join(' · ');
+  if (counts._html !== html) { counts.innerHTML = html; counts._html = html; }
+
+  const scope = (v.scope ? v.scope : '') + (v.config !== 'default' ? (v.scope ? ' · ' : '') + v.config : '');
+  set($('.scope', el), scope);
+  $('.scope', el).title = scope;
+  const actors = v.actors.filter(a => !a.human).map(a =>
+    `<span class="actor${a.waiting ? ' waiting' : ''}" title="last command: duet ${h(a.cmd)}">${h(a.name)}${a.viewing ? ' → ' + a.viewing : ''} <i data-ago="${a.last_at}"></i></span>`).join('');
+  const actorsEl = $('.actors', el);
+  if (actorsEl._html !== actors) { actorsEl.innerHTML = actors; actorsEl._html = actors; }
+
+  const problem = $('.problem', el);
+  problem.hidden = !v.problem;
+  set(problem, v.problem || '');
+
+  if (open) { brief(run); renderList(run, el, isMaster); }
+  if (isMaster) renderDetail(run, el);
+  else { const d = $('.detail', el); if (d.dataset.key) { if (O.host === d) closeOutput(); d.innerHTML = ''; delete d.dataset.key; } }
+}
+
+const PAGE = 200, ROW_CAP = 400;
+const small = run => run.v.counts.total <= 40;
+const isOpen = (run, sec) => S.openPassed[run.v.id + sec] ?? small(run);
+
+// A test by index: held, fetched earlier, or fetched now.
+function getTest(run, i) {
+  const t = run.tests.get(i) || run.extra.get(i);
+  if (!t && !run.asking) {
+    run.asking = true;
+    fetch(`/api/tests?run=${run.v.id}&after=${i}&tail=1`).then(r => r.json()).then(j => {
+      if (j.tests && j.tests[0]) run.extra.set(j.tests[0].i, j.tests[0]);
+    }).catch(() => {}).finally(() => { run.asking = false; mark(run.v.id); });
+  }
+  return t;
+}
+
+// Fetches the next page of a section the page does not hold (passes, skips, search results).
+function loadPage(run, key, query, again) {
+  const page = run.pages[key] || (run.pages[key] = { items: [], total: null, busy: false });
+  if (page.busy || (!again && page.total != null && page.items.length >= page.total)) return;
+  page.busy = true;
+  fetch(`/api/tests?run=${run.v.id}&${query}&after=${page.items.length}&tail=${PAGE}`).then(r => r.json()).then(j => {
+    if (run.pages[key] !== page) return;
+    const have = new Set(page.items.map(t => t.i));
+    for (const t of j.tests || []) { if (!have.has(t.i)) page.items.push(t); run.extra.set(t.i, t); }
+    page.total = j.total ?? page.items.length;
+  }).catch(() => { page.total = page.items.length; }).finally(() => { page.busy = false; mark(run.v.id); });
+}
+
+const SECS = ['failed', 'running', 'fixed', 'passed', 'other', 'found'];
+
+// The held tests of a section (failed, running, now passing) as a tree of programs and modules.
+function heldTree(run, sec, list, mode) {
+  const look = mode === 'module' ? 'leaf' : 'name';
+  const items = layout(buildTree(mode, leavesOf(list, mode)), `${run.v.id}|${sec}|${mode}`, list.length, (node, gid, depth, out) => {
+    for (const t of node.leaves.flatMap(l => l.tests).sort((a, b) => cmpStr(a.name, b.name))) out.push({ t, depth, look });
+  });
+  // A heading over failures also says how many tests the group has in this run.
+  const totals = sec === 'failed' && run.groups ? run.groups.totals : null;
+  if (totals) for (const it of items) if (it.gid) it.of = totals.get(groupKey(it.node.bin, it.node.mod)) || 0;
+  return items;
+}
+
+// A section the page does not hold (passed, skipped) as the same tree: the counts come from
+// the broker, and the tests of a group are fetched when that group is unfolded.
+function pagedTree(run, sec, mode) {
+  const g = run.groups;
+  if (!g || !g.list) return [{ key: 'note:' + sec, note: 'loading…', depth: 0 }];
+  const by = new Map();
+  let total = 0;
+  for (const e of g.list) {
+    if (!e[sec]) continue;
+    const mod = mode === 'module' ? e.module : '', key = groupKey(e.bin, mod);
+    let leaf = by.get(key);
+    if (!leaf) by.set(key, leaf = { bin: e.bin, mod, n: 0 });
+    leaf.n += e[sec]; total += e[sec];
+  }
+  const look = mode === 'module' ? 'leaf' : 'name';
+  return layout(buildTree(mode, [...by.values()]), `${run.v.id}|${sec}|${mode}`, total, (node, gid, depth, out) => {
+    const own = node.leaves.reduce((sum, l) => sum + l.n, 0);
+    if (!own) return;
+    const query = `sec=${sec}&bin=${encodeURIComponent(node.bin)}` + (mode === 'module' ? `&module=${encodeURIComponent(node.mod)}` : '');
+    if (!run.pages[gid]) loadPage(run, gid, query);
+    const page = run.pages[gid], rest = own - page.items.length;
+    for (const t of page.items) out.push({ t, depth, look });
+    if (page.busy && !page.items.length) out.push({ key: 'note:' + gid, note: 'loading…', depth });
+    else if (rest > 0) out.push({ key: 'more:' + gid, more: gid, query, rest, busy: page.busy, depth });
+  });
+}
+
+function renderList(run, el, isMaster) {
+  const v = run.v, c = v.counts, q = (S.listq[v.id] || '').trim();
+  // A search is one plain list; otherwise the list is grouped the way you chose.
+  const mode = q ? 'flat' : S.group, tree = mode === 'program' || mode === 'module';
+  if (isMaster) loadGroups(run);
+  for (const b of el.querySelectorAll('.lt button')) { const on = b.dataset.by === S.group; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }
+  const notes = {};
+  for (const n of v.notes) if (n.test != null) notes[n.test] = (notes[n.test] || 0) + 1;
+
+  // What each section shows: held tests for the first three, fetched pages for the rest.
+  const totals = { failed: c.failed, running: c.running, fixed: v.changes.fixed, passed: c.passed - v.changes.fixed, other: c.ignored + c.interrupted, found: 0 };
+  const order = { failed: [], running: [], fixed: [], passed: [], other: [], found: [] };
+  // Sections drawn as one plain list, each with the fetched page behind it, if any.
+  const flat = {};
+  const plain = list => list.map(t => ({ t, depth: 0, look: 'full' }));
+  if (q) {
+    const key = 'find:' + q;
+    if (!run.pages[key]) loadPage(run, key, 'find=' + encodeURIComponent(q));
+    order.found = plain(run.pages[key].items);
+    totals.found = run.pages[key].total ?? 0;
+    flat.found = run.pages[key];
+  } else {
+    const held = { failed: [], running: [], fixed: [] };
+    for (const t of run.tests.values()) if (held[t.section]) held[t.section].push(t);
+    for (const sec of ['failed', 'running', 'fixed']) {
+      const list = held[sec].sort((x, y) => x.i - y.i);
+      // The tests running right now are few and change by the moment, so they stay one plain list.
+      if (tree && sec !== 'running') order[sec] = heldTree(run, sec, list, mode);
+      else if (sec === 'failed' && mode === 'cause') {
+        // One broken helper is one entry, not forty rows. Tests of one cause share the place
+        // they failed at; the heading names it, since messages can repeat across files.
+        order[sec] = causeLayout(list, `${v.id}|failed|cause`, t => t.failure ? t.failure.signature : '', members => {
+          const first = members[0].failure ? members[0].failure.summary : 'failed';
+          const same = members.every(m => (m.failure ? m.failure.summary : 'failed') === first);
+          const at = members[0].failure && members[0].failure.location ? ' · ' + members[0].failure.location.replace(/:\d+$/, '') : '';
+          return (same ? first : first.replace(/\d+/g, '#')) + at;
+        });
+      } else { order[sec] = plain(list); flat[sec] = null; }
+    }
+    for (const sec of ['passed', 'other']) {
+      if (!isMaster || !isOpen(run, sec) || !totals[sec]) continue;
+      if (tree) order[sec] = pagedTree(run, sec, mode);
+      else {
+        if (!run.pages[sec]) loadPage(run, sec, 'sec=' + sec);
+        order[sec] = plain(run.pages[sec].items);
+        flat[sec] = run.pages[sec];
+      }
+    }
+  }
+
+  // Which rows exist, in which section and order. A test is drawn once, and a section stops at ROW_CAP tests.
+  const wanted = new Map(), shown = {};
+  for (const sec of SECS) {
+    const keys = [];
+    shown[sec] = 0;
+    for (const it of order[sec]) {
+      const key = it.gid || it.key || it.t.i;
+      if (wanted.has(key)) continue;
+      if (it.t && shown[sec] >= ROW_CAP) {
+        if (!(sec in flat)) { wanted.set('cap:' + sec, { note: 'More are not shown: fold a group, or narrow them with the filter above.', depth: 0 }); keys.push('cap:' + sec); }
+        break;
+      }
+      if (it.t) shown[sec]++;
+      wanted.set(key, it); keys.push(key);
+    }
+    order[sec] = keys;
+  }
+  for (const [key, row] of run.rows) if (!wanted.has(key)) { row.remove(); run.rows.delete(key); }
+  for (const [key, it] of wanted) {
+    let row = run.rows.get(key);
+    if (!row) { row = document.createElement('div'); run.rows.set(key, row); }
+    if (it.gid) {
+      const stamp = [it.title, it.n, it.of, it.open].join('/');
+      if (row._stamp !== stamp) {
+        row.className = 'gh' + (it.open ? '' : ' folded') + (it.cause ? ' cause' : '');
+        row.dataset.act = 'fold'; row.dataset.g = it.gid; row.dataset.open = it.open ? '1' : '';
+        row.tabIndex = 0; row.setAttribute('role', 'button'); row.setAttribute('aria-expanded', it.open);
+        row.innerHTML = headHtml(it);
+        row.title = it.tip;
+        row._stamp = stamp;
+      }
+    } else if (it.t) {
+      const t = run.tests.get(it.t.i) || run.extra.get(it.t.i) || it.t;
+      row.dataset.i = t.i;
+      const selected = S.sel[v.id] === t.i, nc = notes[t.i] || 0;
+      const stamp = t.ver + '/' + selected + '/' + nc + '/' + it.look + '/' + (it.rel || '');
+      if (row._stamp !== stamp) { fillRow(row, t, selected, nc, it.look, it.rel); row._stamp = stamp; }
+    } else {
+      // "show more" under a group, or a line that only says something.
+      const text = it.more ? (it.busy ? 'loading…' : `show ${Math.min(PAGE, it.rest).toLocaleString()} more of ${it.rest.toLocaleString()}`) : it.note;
+      row.className = 'more';
+      if (it.more) { row.dataset.act = 'more-group'; row.dataset.k = it.more; row.dataset.q = it.query; row.dataset.sec = 'group'; row.tabIndex = 0; row.setAttribute('role', 'button'); }
+      else { delete row.dataset.act; row.dataset.sec = ''; }
+      set(row, text);
+    }
+    const pad = (it.t ? 10 : it.gid ? 10 : 32) + (it.depth || 0) * INDENT + 'px';
+    if (row.style.paddingLeft !== pad) row.style.paddingLeft = pad;
+  }
+  // Lay a section out again only when its order changed, so scroll positions survive.
+  for (const sec of SECS) {
+    const box = $('.rows', el._secs[sec]), sig = order[sec].join('\n');
+    if (box._sig !== sig || box.childElementCount !== order[sec].length) {
+      for (const key of order[sec]) box.appendChild(run.rows.get(key));
+      box._sig = sig;
+    }
+  }
+  // Someone asked for a group from the overview: bring it into view.
+  if (S.reveal && run.rows.has(S.reveal)) {
+    const row = run.rows.get(S.reveal);
+    S.reveal = null;
+    row.scrollIntoView({ block: 'start' });
+    row.classList.remove('flash'); void row.offsetWidth; row.classList.add('flash');
+  }
+
+  const head = (sec, label, fold) => {
+    const box = el._secs[sec], n = totals[sec];
+    box.hidden = q ? sec !== 'found' : sec === 'found' || !n || (!isMaster && fold);
+    const open = !fold || isOpen(run, sec);
+    let html = (fold ? (open ? '▾ ' : '▸ ') : '') + `${label} ${n.toLocaleString()}`;
+    if (sec === 'failed' && n > 1 && !q) {
+      // Who has been told about these failures, in one line instead of a mark on every row.
+      const readers = {}, failed = [...run.tests.values()].filter(t => t.section === 'failed');
+      for (const t of failed) for (const r of t.seen) if (r.actor !== S.human) readers[r.actor] = (readers[r.actor] || 0) + 1;
+      for (const [who, k] of Object.entries(readers)) html += `<span class="read">${h(who)} has read ${k === failed.length ? 'all' : k + ' of ' + failed.length}</span>`;
+    }
+    const sh = $('.sh', box);
+    if (sh._html !== html) { sh.innerHTML = html; sh._html = html; }
+    // A plain list that is longer than what is shown ends with a way to get more.
+    const more = $('.more', box), hidden = open && sec in flat ? n - shown[sec] : 0;
+    more.hidden = hidden <= 0;
+    if (!more.hidden) {
+      const page = flat[sec];
+      set(more, page ? (page.busy ? 'loading…' : `show ${Math.min(PAGE, hidden).toLocaleString()} more of ${hidden.toLocaleString()}`) : `${hidden.toLocaleString()} more: group them, or narrow them with the filter above`);
+      more.dataset.sec = page ? sec : '';
+    }
+  };
+  head('failed', 'failed'); head('running', 'running'); head('fixed', 'now passing');
+  head('passed', 'passed', true); head('other', 'skipped or unfinished', true); head('found', `matching “${q}”`);
+}
+
+function fillRow(row, t, selected, nc, look, rel) {
+  row.className = `row ${t.status}` + (t.flaky ? ' flaky' : '') + (selected ? ' sel' : '');
+  row.tabIndex = -1;
+  row.setAttribute('role', 'button');
+  row.setAttribute('aria-pressed', selected);
+  delete row.dataset.act;
+  const msg = t.failure ? t.failure.summary : t.status === 'running' ? t.last_line : '';
+  const badges = [];
+  const ch = t.change;
+  if (ch && ch.same_code) badges.push(`<span class="chg unstable" title="${ch.kind === 'fixed' ? 'failed' : 'passed'} in ${h(ch.since)} on identical code">unstable</span>`);
+  else if (ch && ch.kind === 'fixed') badges.push(`<span class="chg fixed" title="failed in ${h(ch.since)}: ${h(ch.was || '')}">fixed</span>`);
+  else if (ch && ch.kind === 'regressed') badges.push(`<span class="chg regressed" title="passed in ${h(ch.since)}">regressed</span>`);
+  else if (ch && ch.kind === 'new_failure') badges.push(`<span class="chg new" title="no result in earlier runs">new</span>`);
+  if (t.claim) badges.push(`<span class="chip claim" title="${h(t.claim)} is working on this">${h(t.claim)}</span>`);
+  for (const s of t.seen) if (s.actor !== S.human && s.opened) {
+    badges.push(`<span class="eye opened" title="${h(s.actor)} opened this test">${h(s.actor)}</span>`);
+  }
+  if (nc) badges.push(`<span class="nc" title="${nc} note${nc > 1 ? 's' : ''}">✎${nc}</span>`);
+  if (t.artifacts) badges.push(`<span class="nc" title="left ${t.artifacts.files} file${t.artifacts.files === 1 ? '' : 's'} (${fmtSize(t.artifacts.bytes)})">▤${t.artifacts.files}</span>`);
+  const du = t.status === 'ignored' ? '' : t.duration != null ? fmtDur(t.duration) : t.status === 'running' && t.started_at ? `<span data-since="${t.started_at}"></span>` : '';
+  row.innerHTML = `<span class="st" title="${WORD[t.status]}">${t.flaky ? '≈' : ICON[t.status]}</span><span class="hd">${t.handle}</span>` +
+    `<span class="nm np" title="${h(t.binary_id + ' ' + t.name)}">${nameHtml(t, look, rel)}</span>${binHtml(t, look)}` +
+    (t.attempt > 1 ? `<span class="try">try ${t.attempt}</span>` : '') +
+    `<span class="msg">${h(msg)}</span>${badges.join('')}<span class="du">${du}</span>`;
+}
+
+// ───────────── detail pane ─────────────
+const TEST_PANE = `
+  <div class="dh">
+    <button data-act="close" title="Back to the run overview (Esc)" aria-label="Back to the run overview">←</button>
+    <span class="hd"></span><span class="nm"></span><span class="chip tstate"></span><span class="du mono"></span>
+    <span class="grow"></span>
+    <button data-act="claim"></button>
+    <button class="danger" data-act="kill" title="Terminate this test; nextest reports it as failed (x)">kill</button>
+    <button data-act="test-history" title="How this test did in every run">history</button>
+    <button data-act="copy" title="Copy the command that reruns only this test">copy repro</button>
+  </div>
+  <div class="chgline" hidden></div>
+  <div class="fail" hidden></div>
+  <div class="seen"></div>
+  <div class="notes"><div class="nl"></div><input class="ni" placeholder="Leave a note on this test for the others" aria-label="Note on this test"></div>
+  <div class="tabs ttabs" role="tablist" hidden><button data-act="ttab" data-tab="output" role="tab">output</button><button data-act="ttab" data-tab="files" role="tab" title="What the test left in its artifact folder (DUET_ARTIFACTS)">files</button></div>
+  <div class="otools">
+    <input class="of" placeholder="find in output (regex)" spellcheck="false" aria-label="Find in output">
+    <button data-act="hit-prev" title="Previous match (Shift+Enter)" aria-label="Previous match">‹</button><button data-act="hit-next" title="Next match (Enter)" aria-label="Next match">›</button>
+    <span class="hits"></span>
+    <label title="Hide the lines that do not match"><input type="checkbox" class="oonly">only matches</label>
+    <label><input type="checkbox" class="o1" checked>stdout</label>
+    <label><input type="checkbox" class="o2" checked>stderr</label>
+    <label><input type="checkbox" class="ots">times</label>
+    <label title="Wrap long lines instead of scrolling sideways"><input type="checkbox" class="owrap" checked>wrap</label>
+    <label title="Lines the test harness prints around the test's own output"><input type="checkbox" class="ohz">harness</label>
+    <span class="grow"></span><span class="ostat"></span>
+    <button data-act="jump" title="Scroll to where the test panicked (e)" hidden>jump to failure</button>
+    <button data-act="copy-out" title="Copy the output as shown">copy</button>
+    <button data-act="follow" class="on" title="Keep the newest output in view (f)">follow</button>
+  </div>
+  <div class="out" tabindex="0"></div>
+  <div class="fx" hidden></div>`;
+const RUN_PANE = `
+  <div class="dh"><span class="rtitle"></span><span class="grow"></span>
+    <div class="tabs" role="tablist">
+      <button data-act="tab" data-tab="summary">summary</button><button data-act="tab" data-tab="compare">compare</button>
+      <button data-act="tab" data-tab="durations">durations</button><button data-act="tab" data-tab="artifacts" title="The files tests left in their artifact folders (DUET_ARTIFACTS)">artifacts</button>
+      <button data-act="tab" data-tab="suite">suite</button><button data-act="tab" data-tab="console">console</button>
+    </div>
+  </div>
+  <div class="tabp" data-tab="summary">
+    <div class="figs"></div>
+    <div class="vsline" hidden></div>
+    <div class="blk progs"></div>
+    <div class="blk causes tl"></div>
+    <div class="blk slow tl"></div>
+    <div class="notes"><div class="nl"></div><input class="ni" placeholder="Leave a note on this run for the others" aria-label="Note on this run"></div>
+    <div class="rmeta"></div>
+    <div class="hint"></div>
+  </div>
+  <div class="tabp" data-tab="compare">
+    <div class="cmp tl"><label>compare with <select class="cmpsel" aria-label="What to compare this run with"></select></label><div class="cmpout"></div></div>
+  </div>
+  <div class="tabp" data-tab="suite"><div class="suitev tl"></div></div>
+  <div class="tabp" data-tab="durations"><div class="durs"></div></div>
+  <div class="tabp" data-tab="artifacts"><div class="fx"></div></div>
+  <div class="tabp" data-tab="console"><pre class="console"></pre></div>`;
+
+function renderDetail(run, el) {
+  const v = run.v, d = $('.detail', el);
+  const t = S.sel[v.id] != null ? getTest(run, S.sel[v.id]) : null;
+  if (S.sel[v.id] != null && !t) return;   // still being fetched
+  const key = t ? `${v.id}/${t.i}` : `${v.id}/run`;
+  if (d.dataset.key !== key) {
+    closeOutput();
+    d.dataset.key = key;
+    d.innerHTML = t ? TEST_PANE : RUN_PANE;
+    if (t) openOutput(v.id, t.i, d);
+  }
+  const noteHtml = v.notes.filter(n => t ? n.test === t.i : true).map(n =>
+    `<div><b>${h(n.actor)}</b>${!t && n.handle ? ` on ${n.handle}` : ''}: ${h(n.text)}<time data-ago="${n.at}"></time></div>`).join('');
+  const nl = $('.nl', d);
+  if (nl._html !== noteHtml) { nl.innerHTML = noteHtml; nl._html = noteHtml; }
+  if (t) fillTest(d, t, v); else fillRun(d, run);
+}
+
+function fillTest(d, t, v) {
+  set($('.hd', d), t.handle);
+  const nm = $('.nm', d), nmHtml = `<b>${h(t.binary_id)}</b> ${h(t.name)}`;
+  if (nm._html !== nmHtml) { nm.innerHTML = nmHtml; nm._html = nmHtml; }
+  const chip = $('.tstate', d);
+  chip.className = 'chip tstate ' + t.status;
+  set(chip, (t.flaky ? 'passed, flaky' : WORD[t.status]) + (t.attempt > 1 ? ` · try ${t.attempt}` : ''));
+  const du = $('.dh .du', d);
+  if (t.duration != null) { delete du.dataset.since; set(du, fmtDur(t.duration)); }
+  else if (t.status === 'running' && t.started_at) du.dataset.since = t.started_at;
+  else { delete du.dataset.since; set(du, ''); }
+
+  const mine = t.claim === S.human;
+  const claim = $('[data-act=claim]', d);
+  set(claim, mine ? 'release' : t.claim ? `claimed by ${t.claim}` : 'claim');
+  claim.disabled = !!t.claim && !mine;
+  claim.classList.toggle('on', !!t.claim);
+  claim.title = t.claim ? `${t.claim} is working on this test (c)` : 'Tell the others you are working on this test (c)';
+  $('[data-act=kill]', d).hidden = !t.live;
+  d._repro = t.repro;
+
+  const fail = $('.fail', d), f = t.failure;
+  fail.hidden = !f;
+  if (f) {
+    const [file, line, col] = f.location ? f.location.split(':') : [];
+    const where = f.location && editorUrl(v.workspace, file, line, col) ? `<a class="loc" href="${h(editorUrl(v.workspace, file, line, col))}">${h(f.location)}</a>` : h(f.location || '');
+    const html = `<div class="fm">${h(f.message)}</div>${f.location ? `<div class="fl">at ${where}</div>` : ''}`;
+    if (fail._html !== html) { fail.innerHTML = html; fail._html = html; }
+  }
+  const cl = $('.chgline', d), ch = t.change;
+  cl.hidden = !ch;
+  if (ch) {
+    cl.className = 'chgline ' + (ch.same_code ? 'unstable' : ch.kind);
+    const since = ch.since || 'earlier runs';
+    set(cl, ch.same_code ? `Unstable: it ${ch.kind === 'fixed' ? 'failed' : 'passed'} in ${since} and the code has not changed since.` :
+      ch.kind === 'fixed' ? `Fixed: it failed in ${since}${ch.was ? ' with: ' + ch.was : ''}.` :
+      ch.kind === 'regressed' ? `Regressed: it passed in ${since}.` :
+      ch.kind === 'new_failure' ? 'New failure: there is no earlier result for this test.' :
+      `Also failed in ${since}${ch.differs && ch.was ? ', then with: ' + ch.was : ''}.`);
+  }
+  const seen = t.seen.filter(s => s.actor !== S.human).map(s => `${h(s.actor)} ${s.opened ? 'opened this test' : 'has been told about this failure'}`).join(' · ');
+  const seenEl = $('.seen', d);
+  if (seenEl._html !== seen) { seenEl.innerHTML = seen; seenEl._html = seen; }
+  // A test that left files, or may still be writing some, has a second tab for them.
+  const files = t.artifacts ? t.artifacts.files : 0, key = `${v.id}/${t.i}`;
+  const tab = (files || t.status === 'running') && S.ttab[key] === 'files' ? 'files' : 'output';
+  $('.ttabs', d).hidden = !files && t.status !== 'running';
+  for (const b of d.querySelectorAll('.ttabs button')) {
+    b.classList.toggle('on', b.dataset.tab === tab); b.setAttribute('aria-selected', b.dataset.tab === tab);
+    if (b.dataset.tab === 'files') set(b, files ? `files ${files.toLocaleString()}` : 'files');
+  }
+  $('.otools', d).hidden = $('.out', d).hidden = tab !== 'output';
+  $('.fx', d).hidden = tab !== 'files';
+  if (tab === 'files') renderFx($('.fx', d), { key, run: v.id, base: t.artifacts_dir || '', live: t.status === 'running', sig: t.status + '/' + files });
+  O.live = t.live;
+  if (!v.streaming && !$('.empty-out', d) && O.lines === 0) {
+    const note = document.createElement('div');
+    note.className = 'empty-out';
+    note.textContent = 'This run was started without live streaming, so only the output nextest captured for failed tests is available.';
+    $('.out', d).prepend(note);
+  }
+}
+
+// Sets an element's content only when it changed, so the page does not flicker while a run is live.
+function fill(el, html) {
+  if (el._html === html) return false;
+  el.innerHTML = html; el._html = html;
+  return true;
+}
+const figHtml = (text, label, cls, sub) => `<div class="fig ${cls || ''}"><b>${text}</b><span>${label}</span>${sub ? `<small>${sub}</small>` : ''}</div>`;
+// A count: coloured only when there is something to count.
+const numFig = (n, label, cls, sub) => figHtml(n.toLocaleString(), label, n ? cls : '', sub);
+// One line of a "by test program" table: a bar scaled to the largest program, then the figures.
+const progRow = (name, parts, most, cells, attrs) => `<div class="pg" ${attrs || ''}><span class="nm" title="${h(name)}">${h(name)}</span>` +
+  `<span class="track">${parts.map(([cls, k]) => k ? `<i class="${cls}" style="width:${(100 * k / most).toFixed(2)}%"></i>` : '').join('')}</span>${cells}</div>`;
+// The grouping control again, next to a list that follows it.
+const groupBar = () => `<div class="lt" role="group" aria-label="Group the tests"><span>group by</span>${GROUP_BY.map(([by, label, tip]) =>
+  `<button data-act="group" data-by="${by}" title="${tip} (g)" class="${S.group === by ? 'on' : ''}" aria-pressed="${S.group === by}">${label}</button>`).join('')}</div>`;
+
+function fillRun(d, run) {
+  const v = run.v, c = v.counts, g = v.changes;
+  set($('.rtitle', d), `${v.id} · ${v.label}`);
+  const building = v.state === 'running' && !v.tests_at;
+
+  // Tabs: the console opens by itself when the run broke before any test could explain why.
+  const others = [...S.runs.values()].some(r => r.v.workspace === v.workspace && r.v.id !== v.id);
+  const changed = g.fixed || g.regressed || g.new_failure || g.still_failing;
+  const left = v.artifacts || { tests: 0, files: 0, bytes: 0 };
+  const can = { summary: true, compare: others || changed > 0, durations: v.slowest.length > 0, artifacts: left.files > 0, suite: true, console: v.console_len > 0 };
+  // It also opens while the build is all there is to watch.
+  let tab = S.tab[v.id] || ((v.problem || building) && can.console ? 'console' : 'summary');
+  if (!can[tab]) tab = 'summary';
+  for (const b of d.querySelectorAll('.tabs button')) {
+    b.classList.toggle('on', b.dataset.tab === tab); b.disabled = !can[b.dataset.tab];
+    b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', b.dataset.tab === tab);
+  }
+  for (const panel of d.querySelectorAll('.tabp')) panel.classList.toggle('on', panel.dataset.tab === tab);
+
+  // Summary. First the outcome in figures.
+  const figs = [];
+  if (c.total) {
+    figs.push(numFig(c.failed, 'failed', 'bad', c.timeout ? `${c.timeout} timed out` : ''));
+    figs.push(numFig(c.passed, 'passed', 'good', c.flaky ? `${c.flaky} flaky` : ''));
+    if (c.running) figs.push(numFig(c.running, 'running', 'going'));
+    if (c.ignored) figs.push(numFig(c.ignored, 'skipped', 'plain'));
+    if (c.interrupted) figs.push(numFig(c.interrupted, 'not finished', 'warn'));
+    if (c.not_run) figs.push(numFig(c.not_run, 'not run', 'plain'));
+  } else {
+    figs.push(figHtml(h(v.label), building ? 'no test has started yet' : 'no test ran', v.state === 'running' ? 'going' : v.state === 'failed' ? 'bad' : 'plain'));
+  }
+  const split = v.tests_at && v.tests_at - v.started_at >= 1 ? `build ${fmtDur(v.tests_at - v.started_at)}` + (v.ended_at ? ` · tests ${fmtDur(v.ended_at - v.tests_at)}` : '') : '';
+  figs.push(v.ended_at ? figHtml(fmtDur(v.ended_at - v.started_at), 'in all', 'plain', split) :
+    `<div class="fig plain"><b data-since="${v.started_at}"></b><span>so far</span>${split ? `<small>${split}</small>` : ''}</div>`);
+  if (fill($('.figs', d), figs.join(''))) for (const el of d.querySelectorAll('.figs [data-since]')) set(el, fmtDur(Date.now() / 1000 - +el.dataset.since));
+
+  // Then what changed against each test's earlier result; the compare tab has the lists.
+  const vs = $('.vsline', d);
+  vs.hidden = !changed;
+  if (changed) {
+    const parts = [];
+    if (g.regressed) parts.push(`<span class="bad">${g.regressed} regressed</span>`);
+    if (g.new_failure) parts.push(`${g.new_failure} new failure${g.new_failure === 1 ? '' : 's'}`);
+    if (g.fixed) parts.push(`<span class="good">${g.fixed} fixed</span>`);
+    if (g.still_failing) parts.push(`${g.still_failing} still failing`);
+    vs.dataset.act = 'tab'; vs.dataset.tab = 'compare'; vs.tabIndex = 0; vs.setAttribute('role', 'button');
+    fill(vs, `Against each test's earlier result: ${parts.join(' · ')}` + (g.unstable ? ` · <span class="note">${g.unstable} flipped on identical code</span>` : '') + ' →');
+  }
+
+  // Where the tests are, and where the failures are among them.
+  const gl = run.groups && run.groups.list;
+  let progs = '';
+  if (gl && gl.length) {
+    const by = new Map();
+    for (const e of gl) {
+      let p = by.get(e.bin);
+      if (!p) by.set(e.bin, p = { bin: e.bin, failed: 0, passed: 0, running: 0, other: 0, time: 0 });
+      p.failed += e.failed; p.passed += e.passed + e.fixed; p.running += e.running; p.other += e.other; p.time += e.time;
+    }
+    const rows = [...by.values()].map(p => ({ ...p, n: p.failed + p.passed + p.running + p.other })).sort((a, b) => b.failed - a.failed || cmpStr(a.bin, b.bin));
+    const most = Math.max(...rows.map(p => p.n));
+    progs = `<h4>by test program</h4><div class="pgs"><div class="pg hdr"><span></span><span></span><span class="num">failed</span><span class="num">tests</span><span class="du" title="The durations of its tests added up">test time</span></div>` +
+      rows.map(p => progRow(p.bin, [['f', p.failed], ['r', p.running], ['p', p.passed], ['o', p.other]], most,
+        `<span class="num ${p.failed ? 'bad' : 'zero'}">${p.failed.toLocaleString()}</span><span class="num">${p.n.toLocaleString()}</span><span class="du">${fmtDur(p.time)}</span>`,
+        `data-act="goto-group" data-bin="${h(p.bin)}" data-sec="${p.failed ? 'failed' : p.running ? 'running' : 'passed'}" role="button" tabindex="0" title="Show these tests in the list"`)).join('') + '</div>';
+  }
+  fill($('.progs', d), progs);
+
+  // What most of the failures have in common.
+  let causes = '';
+  const failed = [...run.tests.values()].filter(t => t.section === 'failed');
+  if (failed.length > 1) {
+    const by = new Map();
+    for (const t of failed) { const k = t.failure ? t.failure.signature : ''; if (!by.has(k)) by.set(k, []); by.get(k).push(t); }
+    const shared = [...by].filter(([, m]) => m.length > 1).sort((a, b) => b[1].length - a[1].length);
+    if (shared.length) {
+      causes = `<h4>most common causes <span class="by" data-act="group" data-by="cause" role="button" tabindex="0" title="Group the list by cause">${by.size.toLocaleString()} distinct</span></h4>` + shared.slice(0, 6).map(([sig, m]) => {
+        const f = m[0].failure || {}, same = m.every(t => (t.failure || {}).summary === f.summary);
+        return `<div class="it" data-act="goto-cause" data-sig="${h(sig)}" role="button" tabindex="0" title="Show these tests in the list"><span class="gn">×${m.length}</span>` +
+          `<span class="msg">${h(same ? f.summary || 'failed' : (f.summary || 'failed').replace(/\d+/g, '#'))}</span><span class="old" title="${h(f.location || '')}">${h((f.location || '').replace(/:\d+$/, '').split('/').slice(-3).join('/'))}</span></div>`;
+      }).join('');
+    }
+  }
+  fill($('.causes', d), causes);
+
+  fill($('.slow', d), !v.slowest.length ? '' : '<h4>slowest <span class="by" data-act="tab" data-tab="durations" role="button" tabindex="0">all durations</span></h4>' + v.slowest.map(t =>
+    `<div class="it" data-act="open-test" data-run="${v.id}" data-i="${t.i}" role="button" tabindex="0"><span class="hd">${t.handle}</span>` +
+    `<span class="nm np" title="${h(t.label)}">${nameHtml(t, 'full')}</span>${binHtml(t, 'full')}<span class="msg"></span><span class="du">${fmtDur(t.duration)}</span></div>`).join(''));
+
+  const rows = [['command', v.cmd_line], ['directory', v.cwd], ['started by', v.actor + (v.tty ? ' from a terminal' : ' without a terminal')]];
+  if (v.tree) rows.push(['code', v.tree]);
+  if (v.parent) rows.push(['rerun of', v.parent]);
+  rows.push(['covers', v.scope || 'the whole suite']);
+  rows.push(['configuration', v.config]);
+  if (left.files) rows.push(['artifacts', `${left.files.toLocaleString()} file${left.files === 1 ? '' : 's'} from ${left.tests.toLocaleString()} test${left.tests === 1 ? '' : 's'}, ${fmtSize(left.bytes)} · ${v.artifacts_dir}`]);
+  if (!v.streaming) rows.push(['live output', 'off (started with --no-stream)']);
+  fill($('.rmeta', d), '<h4>this run</h4>' + rows.map(([k, val]) => `<span>${k}</span><span>${h(val)}</span>`).join(''));
+  fill($('.hint', d), v.problem && !v.console_len ? 'The details are in the terminal that started this run.' :
+    building ? 'Building. Tests appear on the left as they start; the console tab shows the build.' :
+    v.state === 'running' ? 'Pick a test on the left to watch its output live.' :
+    c.failed ? `Pick a failed test on the left. Agents see the same run with <code>duet status</code> and <code>duet show</code>.` : 'Pick a test on the left to read its output.');
+
+  if (tab === 'compare') renderCompare(d, run);
+  if (tab === 'durations') renderDurations(d, run);
+  if (tab === 'suite') renderSuite(d, run);
+  if (tab === 'artifacts') renderFx($('.tabp[data-tab=artifacts] .fx', d), { key: v.id + '/run', run: v.id, base: '', live: v.state === 'running', sig: v.state + '/' + left.files });
+
+  // nextest's own output is only captured for runs without a terminal.
+  const con = $('.console', d);
+  if (tab === 'console' && con._len !== v.console_len && !con._busy) {
+    con._busy = true;
+    const len = v.console_len;
+    fetch('/api/console?run=' + v.id).then(r => r.json()).then(j => {
+      const stick = con.scrollHeight - con.scrollTop - con.clientHeight < 30;
+      // The console keeps its colours; paint it line by line with one running style.
+      con.textContent = '';
+      const st = newStyle();
+      for (const line of (j.text || '').split('\n')) {
+        const ln = document.createElement('div');
+        ln.className = 'cl';
+        paint(ln, line, st);
+        linkify(ln, v.workspace);
+        con.appendChild(ln);
+      }
+      con._len = len;
+      if (stick) con.scrollTop = con.scrollHeight;
+    }).catch(() => {}).finally(() => {
+      con._busy = false;
+      const now = S.runs.get(v.id);
+      if (now && now.v.console_len !== con._len) setTimeout(() => mark(v.id), 250);
+    });
+  }
+}
+
+// Every test of the run, longest first, with a bar relative to the longest.
+function renderDurations(d, run) {
+  const v = run.v, box = $('.durs', d);
+  const key = 'dur', sig = v.id + v.state + (v.state === 'running' ? Math.floor(v.counts.done / 200) : '');
+  if (box._sig !== sig) { box._sig = sig; delete run.pages[key]; }
+  if (!run.pages[key]) loadPage(run, key, 'sort=duration');
+  const page = run.pages[key], items = page.items;
+  const longest = items.length ? items[0].duration || 0 : 0;
+  const rest = (page.total ?? 0) - items.length;
+  const html = items.map(t =>
+    `<div class="it ${t.status}" data-act="open-test" data-run="${v.id}" data-i="${t.i}" tabindex="0" role="button"><span class="hd">${t.handle}</span><span class="nm" title="${h(t.binary_id + ' ' + t.name)}">${h(t.name)}</span>` +
+    `<span class="track"><i style="width:${longest ? Math.max(1, 100 * t.duration / longest) : 0}%"></i></span><span class="du">${fmtDur(t.duration)}</span></div>`).join('') +
+    (rest > 0 ? `<div class="more" data-act="more-dur" role="button" tabindex="0">${page.busy ? 'loading…' : `show ${Math.min(PAGE, rest).toLocaleString()} more of ${rest.toLocaleString()}`}</div>` : '');
+  if (box._html !== html) { box.innerHTML = html; box._html = html; }
+}
+
+// A list of tests outside the run's own list (a comparison, the suite), grouped the same way.
+// Each item: { handle, name, binary_id, module, text, cause, sig, attrs, chip }.
+function listHtml(items, prefix) {
+  const mode = S.group;
+  const row = (it, depth, look, rel) => `<div class="it" style="padding-left:${23 + depth * INDENT}px" ${it.attrs} role="button" tabindex="0">` +
+    `<span class="hd">${it.handle || ''}</span><span class="nm np" title="${h(it.binary_id + ' ' + it.name)}">${nameHtml(it, look, rel)}</span>${binHtml(it, look)}` +
+    `<span class="msg" title="${h(it.text || '')}">${h(it.text || '')}</span>${it.chip || ''}</div>`;
+  const head = it => `<div class="gh${it.open ? '' : ' folded'}${it.cause ? ' cause' : ''}" style="padding-left:${4 + it.depth * INDENT}px" data-act="fold" data-g="${h(it.gid)}" ` +
+    `data-open="${it.open ? 1 : ''}" role="button" tabindex="0" aria-expanded="${it.open}" title="${h(it.tip)}">${headHtml(it)}</div>`;
+  let laid;
+  if (mode === 'program' || mode === 'module') {
+    const look = mode === 'module' ? 'leaf' : 'name';
+    laid = layout(buildTree(mode, leavesOf(items, mode)), `${prefix}|${mode}`, items.length, (node, gid, depth, out) => {
+      for (const t of node.leaves.flatMap(l => l.tests).sort((a, b) => cmpStr(a.name, b.name))) out.push({ t, depth, look });
+    });
+  } else if (mode === 'cause') {
+    laid = causeLayout(items, `${prefix}|cause`, it => it.sig || '', members => {
+      const first = members[0].cause || '';
+      return members.every(m => m.cause === first) ? first : first.replace(/\d+/g, '#');
+    });
+  } else laid = items.map(t => ({ t, depth: 0, look: 'full' }));
+  let html = '', tests = 0;
+  for (const it of laid) {
+    if (it.t && tests >= ROW_CAP) { html += `<div class="more" data-sec="">More are not shown: fold a group to get past these.</div>`; break; }
+    if (it.t) tests++;
+    html += it.gid ? head(it) : row(it.t, it.depth, it.look, it.rel);
+  }
+  return html;
+}
+
+// What changed for the tests of this run, each against its own last result before it. The run
+// recorded that as its tests finished, so this needs no other run to cover the same tests.
+function againstEarlier(run) {
+  const v = run.v, g = v.changes, c = v.counts;
+  const lists = { regressed: [], new_failure: [], fixed: [], still_failing: [], first: [] };
+  for (const t of run.tests.values()) {
+    if (t.section === 'fixed') lists.fixed.push(t);
+    else if (t.section === 'failed') lists[t.change ? t.change.kind : 'first'].push(t);
+  }
+  const now = t => t.failure ? t.failure.summary : 'failed', sig = t => t.failure ? t.failure.signature : '';
+  const item = (t, text, cause, key) => ({ handle: t.handle, name: t.name, binary_id: t.binary_id, module: t.module, text, cause, sig: key,
+    attrs: `data-act="open-test" data-run="${v.id}" data-i="${t.i}"`,
+    chip: t.change && t.change.same_code ? '<span class="chg unstable" title="Its result flipped although the code is identical">unstable</span>' : '' });
+  return {
+    head: `<div class="code">Each test of ${v.id} against its last result before this run, whichever run that was.</div>`,
+    figs: [[g.regressed, 'regressed', 'bad'], [g.new_failure, 'new failures', 'warn'], [g.fixed, 'fixed', 'good'], [g.still_failing, 'still failing', 'plain']],
+    lists: [
+      ['regressed', 'regressed', lists.regressed.map(t => item(t, now(t) + (t.change.since ? ` · passed in ${t.change.since}` : ''), now(t), sig(t)))],
+      ['new', 'new failures, with no earlier result', lists.new_failure.map(t => item(t, now(t), now(t), sig(t)))],
+      ['fixed', 'fixed', lists.fixed.map(t => item(t, `failed${t.change.since ? ' in ' + t.change.since : ''}: ${t.change.was || 'no reason recorded'}`, t.change.was || 'failed', t.change.was || ''))],
+      ['still', 'still failing', lists.still_failing.map(t => item(t, now(t) + (t.change.differs && t.change.was ? ` · before: ${t.change.was}` : ''), now(t), sig(t)))],
+      ['first', 'failed, with nothing earlier to compare with', lists.first.map(t => item(t, now(t), now(t), sig(t)))],
+    ],
+    foot: `${Math.max(0, c.passed - g.fixed).toLocaleString()} passed without having failed before` + (g.unstable ? ` · ${g.unstable} flipped on identical code, so they are unstable` : ''),
+  };
+}
+
+// The same for two whole runs, from the broker's comparison. `a` is the earlier run.
+function againstRun(j) {
+  if (!j.ok) return { head: `<div class="hint">${h(j.text || 'These runs cannot be compared.')}</div>`, figs: [], lists: [], foot: '' };
+  const x = j.data, cd = x.code;
+  const code = !cd.known ? 'code: not recorded for both runs' : cd.same ? `code: <b>identical</b> (${h(cd.b || '')})` : `code: <b>${h(cd.a || '?')}</b> → <b>${h(cd.b || '?')}</b>`;
+  // The files that differ fold away: a long list of paths would bury the results.
+  let files = '';
+  if (cd.files.length) {
+    const gid = `files|${x.a}|${x.b}`, open = S.fold.get(gid) ?? cd.files.length <= 8;
+    files = `<div class="gh${open ? '' : ' folded'}" data-act="fold" data-g="${gid}" data-open="${open ? 1 : ''}" role="button" tabindex="0" aria-expanded="${open}">` +
+      `<span class="gt">${cd.files.length.toLocaleString()} file${cd.files.length === 1 ? ' differs' : 's differ'}</span></div>` +
+      (open ? `<div class="flist">${cd.files.map(f => { const cut = f.lastIndexOf('/') + 1; return `<div><i>${h(f.slice(0, cut))}</i>${h(f.slice(cut))}</div>`; }).join('')}</div>` : '');
+  }
+  const shared = x.fixed.length + x.regressed.length + x.still_failing.length + x.pass_in_both;
+  const none = shared ? '' : `<div class="vsline">These two runs have no test in common, so nothing was fixed or broken between them. Compare with earlier results instead, or pick a run that covers the same tests.</div>`;
+  const flips = cd.known && cd.same && (x.fixed.length || x.regressed.length) ? `<div class="vsline"><span class="note">The code is identical, so the tests that flipped are unstable.</span></div>` : '';
+  const item = (t, text, cause, run) => ({ handle: t.handle, name: t.name, binary_id: t.binary_id, module: t.module, text, cause, sig: t.signature || cause,
+    attrs: `data-act="open-test" data-run="${run}" data-i="${t.i}"`, chip: '' });
+  const now = t => t.summary || 'failed';
+  const only = [x.only_a_passing && `${x.only_a_passing.toLocaleString()} passed only in ${x.a}`, x.only_b_passing && `${x.only_b_passing.toLocaleString()} passed only in ${x.b}`].filter(Boolean);
+  return {
+    head: `<div class="code">${x.a} → ${x.b} · ${code}</div>${files}${cd.note ? `<div class="code">${h(cd.note)}</div>` : ''}${none}${flips}`,
+    figs: [[x.regressed.length, 'regressed', 'bad'], [x.fixed.length, 'fixed', 'good'], [x.still_failing.length, 'still failing', 'plain'], [x.pass_in_both, 'pass in both', 'plain']],
+    lists: [
+      ['regressed', 'regressed', x.regressed.map(t => item(t, now(t), now(t), x.b))],
+      ['fixed', 'fixed', x.fixed.map(t => item(t, `failed in ${x.a}: ${t.was || 'no reason recorded'}`, t.was || 'failed', x.b))],
+      ['still', 'still failing', x.still_failing.map(t => item(t, now(t) + (t.differs && t.was ? ` · in ${x.a}: ${t.was}` : ''), now(t), x.b))],
+      ['onlyb', `failing in ${x.b}, not run in ${x.a}`, x.only_b_failing.map(t => item(t, now(t), now(t), x.b))],
+      ['onlya', `failed in ${x.a}, not run in ${x.b}`, x.only_a_failing.map(t => item(t, now(t), now(t), x.a))],
+    ],
+    foot: only.join(' · '),
+  };
+}
+
+// The compare tab: what changed, against each test's earlier result or against one other run.
+function renderCompare(d, run) {
+  const v = run.v, sel = $('.cmpsel', d), out = $('.cmpout', d);
+  const others = [...S.runs.values()].filter(r => r.v.workspace === v.workspace && r.v.id !== v.id).sort((a, b) => b.v.n - a.v.n);
+  const clip = (text, n) => text.length > n ? text.slice(0, n - 1) + '…' : text;
+  const opts = `<option value="">earlier results: each test against its last result before this run</option>` + others.map(r =>
+    `<option value="${r.v.id}">${r.v.id} · ${h(r.v.label)} · ${r.v.counts.total.toLocaleString()} test${r.v.counts.total === 1 ? '' : 's'}${r.v.scope ? ' · ' + h(clip(r.v.scope, 70)) : ''}</option>`).join('');
+  if (sel._html !== opts) {
+    const keep = S.cmp[v.id] ?? sel.value;
+    sel.innerHTML = opts; sel._html = opts;
+    sel.value = others.some(r => r.v.id === keep) ? keep : '';
+  }
+  S.cmp[v.id] = sel.value;
+  const other = sel.value ? S.runs.get(sel.value) : null;
+  let x = null;
+  if (!other) x = againstEarlier(run);
+  else {
+    // Always put the older run first, so "fixed" and "regressed" read forwards in time.
+    const [a, b] = other.v.n < v.n ? [other.v, v] : [v, other.v];
+    const key = [a.id, b.id, a.state, b.state, a.counts.done, b.counts.done, a.counts.failed, b.counts.failed].join('|');
+    const st = run.diff || (run.diff = {});
+    if (st.key !== key && !st.busy) {
+      st.busy = true;
+      fetch(`/api/agent/diff?a=${a.id}&run=${b.id}`).then(r => r.json()).then(j => { st.j = j; })
+        .catch(() => { st.j = { ok: false, text: 'The broker did not answer.' }; }).finally(() => { st.busy = false; st.key = key; mark(v.id); });
+    }
+    if (st.key === key && st.j) x = againstRun(st.j);
+  }
+  if (!x) { fill(out, '<div class="hint">comparing…</div>'); return; }
+  const lists = x.lists.filter(l => l[2].length).map(([key, title, items]) =>
+    `<h4>${h(title)} ${items.length.toLocaleString()}</h4>` + listHtml(items, `${v.id}|cmp|${sel.value}|${key}`)).join('');
+  fill(out, x.head + `<div class="figs">${x.figs.map(([n, label, cls]) => numFig(n, label, cls)).join('')}</div>` +
+    (lists ? groupBar() + lists : '') + (x.foot ? `<div class="code" style="margin-top:10px">${x.foot}</div>` : ''));
+}
+
+// The suite tab: what every run of this workspace adds up to under one build configuration.
+function renderSuite(d, run) {
+  const v = run.v, box = $('.suitev', d), st = run.suite || (run.suite = {}), sig = v.id + v.state;
+  if (st.sig !== sig && !st.busy) {
+    st.busy = true;
+    fetch('/api/agent/suite?run=' + v.id).then(r => r.json()).then(j => { st.data = j.data || null; st.text = j.text || ''; })
+      .catch(() => {}).finally(() => { st.busy = false; st.sig = sig; mark(v.id); });
+  }
+  const x = st.data;
+  if (!x) { fill(box, `<div class="hint">${st.sig === sig ? h(st.text || 'Nothing is known about this suite yet.') : 'loading…'}</div>`); return; }
+  const others = x.other_configs && x.other_configs.length ? `<div class="blk"><div class="code">Other configurations: ${x.other_configs.map(h).join(', ')}</div></div>` : '';
+  if (!x.known) { fill(box, `<div class="hint">No results yet under ${h(x.config)}.</div>${others}`); return; }
+  const fresh = x.tree == null ? '' : !x.stale ? ' Every result is for the code as it is now.' : x.stale === x.known ? ' Every result predates the code as it is now.' :
+    ` ${x.stale.toLocaleString()} result${x.stale === 1 ? ' predates' : 's predate'} the code as it is now.`;
+  const partly = x.stale > 0 && x.stale < x.known;
+  const progs = [...x.programs].sort((a, b) => b.failing - a.failing || cmpStr(a.binary_id, b.binary_id));
+  const most = Math.max(...progs.map(p => p.tests));
+  const table = `<h4>by test program</h4><div class="pgs"><div class="pg hdr"><span></span><span></span><span class="num">failing</span><span class="num">tests</span><span class="du">${partly ? 'stale' : ''}</span></div>` +
+    progs.map(p => progRow(p.binary_id, [['f', p.failing], ['p', p.tests - p.failing]], most,
+      `<span class="num ${p.failing ? 'bad' : 'zero'}">${p.failing.toLocaleString()}</span><span class="num">${p.tests.toLocaleString()}</span><span class="du">${partly && p.stale ? p.stale.toLocaleString() : ''}</span>`)).join('') + '</div>';
+  const items = x.failing_tests.map(t => ({ handle: t.handle, name: t.name, binary_id: t.binary_id, module: t.module, text: t.summary || 'failed', cause: t.summary || 'failed',
+    sig: (t.summary || 'failed').replace(/\d+/g, '#'), attrs: `data-act="run-test" data-run="${t.run}" data-h="${t.handle}" title="Open this test in ${t.run}"`,
+    chip: `<span class="old">${t.run}${partly && t.stale ? ' · stale' : ''}</span>` }));
+  const failing = !items.length ? '' : `<h4>failing ${x.failing.toLocaleString()} <span class="hnote">newest result first</span></h4>` + groupBar() + listHtml(items, `${v.id}|suite`) +
+    (x.failing > items.length ? `<div class="more" data-sec="">${(x.failing - items.length).toLocaleString()} more are not listed.</div>` : '');
+  fill(box, `<div class="blk"><div class="code">The last result of every test of ${h(x.name || '')} under <b>${h(x.config)}</b>, from whichever run it came.${fresh}</div></div>` +
+    `<div class="figs">${numFig(x.known, 'tests known', 'plain')}${numFig(x.known - x.failing, 'passing', 'good')}${numFig(x.failing, 'failing', 'bad')}</div>` +
+    `<div class="blk">${table}</div><div class="blk">${failing}</div>${others}`);
+}
+
+// ───────────── live output of the selected test ─────────────
+const O = { run: null, i: null, es: null, host: null, el: null, q: [], raf: 0, lines: 0, bytes: 0, open: {}, sgr: {}, attempt: 0, t0: null, follow: true, re: null, live: false };
+
+function closeOutput() {
+  if (O.es) O.es.close();
+  Object.assign(O, { run: null, i: null, es: null, host: null, el: null, q: [], lines: 0, bytes: 0, open: {}, sgr: {}, attempt: 0, t0: null, follow: true, re: null, harness: false, report: false, hits: [], cur: -1, only: false, panic: null, root: '' });
+}
+
+function openOutput(runId, i, host) {
+  Object.assign(O, { run: runId, i, host, el: $('.out', host), open: { 1: null, 2: null }, sgr: { 1: newStyle(), 2: newStyle() }, root: S.runs.get(runId).v.workspace });
+  const es = new EventSource(`/api/output?run=${runId}&test=%23${i}`);
+  es.addEventListener('chunks', e => {
+    if (O.es !== es) return;
+    O.q.push(...JSON.parse(e.data));
+    if (!O.raf) O.raf = requestAnimationFrame(drain);
+  });
+  es.addEventListener('end', () => { es.close(); if (O.es === es) { O.live = false; markLive(); } });
+  O.es = es;
+  O.el.addEventListener('scroll', () => {
+    const atEnd = O.el.scrollHeight - O.el.scrollTop - O.el.clientHeight < 28;
+    if (atEnd !== O.follow) { O.follow = atEnd; syncFollow(); }
+  });
+}
+
+function syncFollow() { const b = O.host && $('[data-act=follow]', O.host); if (b) b.classList.toggle('on', O.follow); }
+
+function newLine(c) {
+  const ln = document.createElement('div');
+  ln.className = 'ln s' + c.s;
+  if (O.t0 == null) O.t0 = c.at;
+  ln.dataset.t = '+' + (c.at - O.t0).toFixed(3);
+  if (O.harness && c.s === 1) ln.classList.add('hz');
+  O.el.appendChild(ln);
+  O.lines++;
+  return ln;
+}
+
+// Where a source location opens: the editor chosen in the help panel.
+function editorUrl(root, file, line, col) {
+  if (!S.editor || !file) return '';
+  const abs = file.startsWith('/') ? file : root + '/' + file;
+  if (S.editor === 'idea') return `idea://open?file=${encodeURIComponent(abs)}&line=${line || 1}`;
+  return `${S.editor}://file${encodeURI(abs)}:${line || 1}:${col || 1}`;
+}
+
+// Turns `path/to/file.rs:12:5` in a line into a link that opens the editor there.
+const LOC = /(\/?(?:[\w.@~+-]+\/)*[\w.@+-]+\.(?:rs|toml)):(\d+)(?::(\d+))?/g;
+function linkify(ln, root) {
+  if (!S.editor) return;
+  const walker = document.createTreeWalker(ln, NodeFilter.SHOW_TEXT), nodes = [];
+  while (walker.nextNode()) nodes.push(walker.currentNode);
+  for (const node of nodes) {
+    const text = node.nodeValue;
+    let m, last = 0, frag = null;
+    LOC.lastIndex = 0;
+    while ((m = LOC.exec(text))) {
+      frag = frag || document.createDocumentFragment();
+      frag.append(text.slice(last, m.index));
+      const a = document.createElement('a');
+      a.className = 'loc'; a.textContent = m[0]; a.href = editorUrl(root, m[1], m[2], m[3]);
+      frag.append(a);
+      last = LOC.lastIndex;
+    }
+    if (frag) { frag.append(text.slice(last)); node.replaceWith(frag); }
+  }
+}
+
+function closeLine(ln) {
+  if (!ln) return;
+  const text = ln.textContent;
+  // What the harness prints around the test's own output is set apart (and hidden by default).
+  // Not what it reports about the failure between `---- name ----` and the closing list: for a
+  // test that returned an error instead of panicking, that is the only place the reason appears.
+  if (/^test .+ \.\.\. (ok|FAILED|ignored)$/.test(text)) O.harness = true;
+  else if (O.report && text === 'failures:') { O.harness = true; O.report = false; }
+  if (O.harness || /^running \d+ tests?$/.test(text) || (text === '' && ln === O.el.firstElementChild)) ln.classList.add('hz');
+  if (O.harness && /^---- .+ ----$/.test(text)) { O.harness = false; O.report = true; }
+  if (!O.panic && / panicked at /.test(text)) { O.panic = ln; const b = O.host && $('[data-act=jump]', O.host); if (b) b.hidden = false; }
+  linkify(ln, O.root);
+  if (O.re) markHit(ln);
+}
+
+function markHit(ln) {
+  const hit = O.re.test(ln.textContent);
+  ln.classList.toggle('hit', hit);
+  if (hit) O.hits.push(ln);
+  ln.hidden = O.only && !hit;
+}
+
+// Applies the "find in output" box to everything already shown.
+function refind() {
+  O.hits = []; O.cur = -1;
+  if (O.el) for (const ln of O.el.querySelectorAll('.ln')) {
+    ln.classList.remove('cur');
+    if (O.re) markHit(ln); else { ln.classList.remove('hit'); ln.hidden = false; }
+  }
+  showHits();
+}
+
+function showHits() {
+  if (O.host) set($('.hits', O.host), O.re ? (O.hits.length ? `${O.cur + 1 || '–'}/${O.hits.length}` : 'no match') : '');
+}
+
+function stepHit(by) {
+  if (!O.hits.length) return;
+  if (O.hits[O.cur]) O.hits[O.cur].classList.remove('cur');
+  O.cur = (O.cur + by + O.hits.length) % O.hits.length;
+  const ln = O.hits[O.cur];
+  ln.classList.add('cur');
+  O.follow = false; syncFollow();
+  ln.scrollIntoView({ block: 'center' });
+  showHits();
+}
+
+function jumpToFailure() {
+  if (!O.panic) return;
+  O.follow = false; syncFollow();
+  O.panic.hidden = false;
+  O.panic.scrollIntoView({ block: 'center' });
+  O.panic.classList.remove('flash');
+  void O.panic.offsetWidth;
+  O.panic.classList.add('flash');
+}
+
+// ───────────── terminal styling ─────────────
+// One per stream: the style in effect, carried across chunks, as a terminal would.
+const newStyle = () => ({ pend: '', css: '', b: false, d: false, i: false, u: false, s: false, inv: false, fg: null, bg: null });
+
+function color256(n) {
+  if (n < 16) return `var(--a${n})`;
+  if (n < 232) {
+    const v = [0, 95, 135, 175, 215, 255];
+    n -= 16;
+    return `rgb(${v[Math.floor(n / 36)]},${v[Math.floor(n / 6) % 6]},${v[n % 6]})`;
+  }
+  const g = 8 + (n - 232) * 10;
+  return `rgb(${g},${g},${g})`;
+}
+
+// Applies one "select graphic rendition" sequence: colours (16, 256 and 24-bit,
+// foreground and background), bold, dim, italic, underline, strike and inverse.
+function applySgr(st, codes) {
+  for (let k = 0; k < codes.length; k++) {
+    const n = codes[k];
+    if (n === 0) Object.assign(st, { b: false, d: false, i: false, u: false, s: false, inv: false, fg: null, bg: null });
+    else if (n === 1) st.b = true;
+    else if (n === 2) st.d = true;
+    else if (n === 3) st.i = true;
+    else if (n === 4) st.u = true;
+    else if (n === 7) st.inv = true;
+    else if (n === 9) st.s = true;
+    else if (n === 22) st.b = st.d = false;
+    else if (n === 23) st.i = false;
+    else if (n === 24) st.u = false;
+    else if (n === 27) st.inv = false;
+    else if (n === 29) st.s = false;
+    else if (n >= 30 && n <= 37) st.fg = `var(--a${n - 30})`;
+    else if (n >= 90 && n <= 97) st.fg = `var(--a${n - 82})`;
+    else if (n >= 40 && n <= 47) st.bg = `var(--a${n - 40})`;
+    else if (n >= 100 && n <= 107) st.bg = `var(--a${n - 92})`;
+    else if (n === 39) st.fg = null;
+    else if (n === 49) st.bg = null;
+    else if (n === 38 || n === 48) {
+      let c = null;
+      if (codes[k + 1] === 5) { c = color256(codes[k + 2] || 0); k += 2; }
+      else if (codes[k + 1] === 2) { c = `rgb(${codes[k + 2] || 0},${codes[k + 3] || 0},${codes[k + 4] || 0})`; k += 4; }
+      if (n === 38) st.fg = c; else st.bg = c;
+    }
+  }
+  let fg = st.fg, bg = st.bg;
+  if (st.inv) [fg, bg] = [bg || 'var(--panel)', fg || 'var(--ink)'];
+  const css = [];
+  if (fg) css.push('color:' + fg);
+  if (bg) css.push('background-color:' + bg);
+  if (st.b) css.push('font-weight:650');
+  if (st.d) css.push('opacity:.7');
+  if (st.i) css.push('font-style:italic');
+  const deco = [st.u && 'underline', st.s && 'line-through'].filter(Boolean).join(' ');
+  if (deco) css.push('text-decoration:' + deco);
+  st.css = css.join(';');
+}
+
+// Appends text to a line, honouring styling sequences and carriage returns.
+function paint(ln, text, st) {
+  text = st.pend + text; st.pend = '';
+  // A sequence can be cut in two by a chunk boundary: hold the start until the rest arrives.
+  const cut = /\x1b(\[[0-9;:?<=>]*|\][^\x07\x1b]*\x1b?)?$/.exec(text);
+  if (cut) { st.pend = cut[0]; text = text.slice(0, cut.index); }
+  // A bare carriage return rewrites the line, as progress output does.
+  const cr = text.lastIndexOf('\r');
+  if (cr >= 0 && cr < text.length - 1) { ln.textContent = ''; text = text.slice(cr + 1); }
+  text = text.replace(/\r/g, '');
+  const re = /\x1b\[([0-9;:?<=>]*)([@-~])|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[()][0-9A-Za-z]|\x1b[=>78]/g;
+  let last = 0, m;
+  const put = str => {
+    if (!str) return;
+    if (st.css) { const sp = document.createElement('span'); sp.style.cssText = st.css; sp.textContent = str; ln.appendChild(sp); }
+    else ln.appendChild(document.createTextNode(str));
+  };
+  while ((m = re.exec(text))) {
+    put(text.slice(last, m.index));
+    last = re.lastIndex;
+    // Only styling is honoured; cursor movement and the like are dropped.
+    if (m[2] === 'm' && /^[0-9;]*$/.test(m[1])) applySgr(st, (m[1] || '0').split(';').map(Number));
+  }
+  put(text.slice(last));
+}
+
+function drain() {
+  O.raf = 0;
+  if (!O.el) return;
+  const filler = $('.empty-out', O.el);
+  if (filler && O.q.length) filler.remove();
+  for (const c of O.q) {
+    O.bytes += c.x.length;
+    if (c.a !== O.attempt) {
+      if (O.attempt) { const sep = document.createElement('div'); sep.className = 'sep'; sep.textContent = `attempt ${c.a}`; O.el.appendChild(sep); }
+      O.attempt = c.a; O.open = { 1: null, 2: null }; O.harness = false; O.report = false;
+    }
+    let rest = c.x;
+    while (rest.length) {
+      const nl = rest.indexOf('\n');
+      const seg = nl < 0 ? rest : rest.slice(0, nl);
+      const ln = O.open[c.s] || (O.open[c.s] = newLine(c));
+      if (seg) paint(ln, seg, O.sgr[c.s]);
+      if (nl < 0) break;
+      closeLine(ln);
+      O.open[c.s] = null;
+      rest = rest.slice(nl + 1);
+    }
+  }
+  O.q = [];
+  // Keep the page responsive on very chatty tests.
+  while (O.el.childElementCount > 20000) O.el.firstElementChild.remove();
+  markLive();
+  if (O.host) set($('.ostat', O.host), `${O.lines} line${O.lines === 1 ? '' : 's'} · ${O.bytes < 1024 ? O.bytes + ' B' : (O.bytes / 1024).toFixed(1) + ' KB'}`);
+  if (O.re) showHits();
+  if (O.follow) O.el.scrollTop = O.el.scrollHeight;
+}
+
+// A cursor on the last line while the test is still writing.
+function markLive() {
+  if (!O.el) return;
+  const prev = $('.ln.live', O.el);
+  const last = O.live ? O.el.lastElementChild : null;
+  if (prev && prev !== last) prev.classList.remove('live');
+  if (last && last.classList.contains('ln')) last.classList.add('live');
+}
+
+// ───────────── syntax highlighting ─────────────
+// Not a parser. It tells comments, strings, numbers and a language's keywords apart, which
+// is what one reads a file by, and it does so for any language from a line of settings.
+const KW = {
+  rust: 'as async await break const continue crate dyn else enum extern false fn for if impl in let loop match mod move mut pub ref return self Self static struct super trait true type unsafe use where while',
+  c: 'auto bool break case catch char class const constexpr continue default delete do double else enum explicit extern false float for friend goto if inline int long namespace new noexcept nullptr operator private protected public return short signed sizeof static struct switch template this throw true try typedef typename union unsigned using virtual void volatile while',
+  js: 'async await break case catch class const continue default delete do else enum export extends false finally for from function if implements import in instanceof interface let new null of private public readonly return static super switch this throw true try type typeof undefined var void while yield',
+  go: 'break case chan const continue default defer else fallthrough false for func go goto if import interface map nil package range return select struct switch true type var',
+  py: 'and as assert async await break class continue def del elif else except False finally for from global if import in is lambda None nonlocal not or pass raise return True try while with yield',
+  sh: 'case do done elif else esac exit export fi for function if in local return set then unset until while',
+  sql: 'add all alter and as asc between by case create delete desc distinct drop else end exists from group having in index inner insert into is join left like limit not null on or order outer primary references right select set table then union unique update values view when where',
+  ll: 'add alloca and ashr bitcast br call constant declare define double external fadd fcmp fdiv float fmul fsub getelementptr global i1 i16 i32 i64 i8 icmp inbounds internal inttoptr label load lshr mul nounwind nsw nuw or phi private ptr ptrtoint ret sdiv select sext shl store sub switch target to trunc type udiv unreachable urem void xor zext',
+  any: 'abstract as break case catch class const continue def default do else enum extends false final finally fn for func fun function if impl import in interface internal let match module new nil null object override package private protected pub public return self static struct super switch this throw trait true try type val var void when where while',
+  lit: 'true false null yes no on off',
+};
+// Extensions (or whole file names), then: line comments, /* */ comments, quote characters, and what else the language has.
+const SYNTAX = [
+  ['rs', { line: ['//'], block: 1, str: '"', chr: 1, kw: KW.rust }],
+  ['c h cc cpp cxx hpp hh m mm', { line: ['//'], block: 1, str: '"\'', pre: 1, kw: KW.c }],
+  ['js mjs cjs ts tsx jsx', { line: ['//'], block: 1, str: '"\'`', kw: KW.js }],
+  ['go', { line: ['//'], block: 1, str: '"`', chr: 1, kw: KW.go }],
+  ['java kt kts swift cs scala dart zig proto css scss', { line: ['//'], block: 1, str: '"\'', kw: KW.any }],
+  ['mlir', { line: ['//'], str: '"', sigil: 1, kw: 'attributes func module return' }],
+  ['py pyi', { line: ['#'], str: '"\'', triple: 1, kw: KW.py }],
+  ['sh bash zsh fish', { line: ['#'], str: '"\'', kw: KW.sh }],
+  ['rb pl r nix tcl mk cmake dockerfile makefile', { line: ['#'], str: '"\'', kw: KW.any }],
+  ['toml ini cfg conf properties env', { line: ['#', ';'], str: '"\'', kw: KW.lit, key: 1, sect: 1 }],
+  ['yaml yml', { line: ['#'], str: '"\'', kw: KW.lit, key: 1 }],
+  ['json jsonl ndjson geojson json5 sarif har', { str: '"', kw: KW.lit, key: 1 }],
+  ['ll', { line: [';'], str: '"', sigil: 1, label: 1, kw: KW.ll }],
+  ['s asm', { line: [';', '//'], str: '"', label: 1, dir: 1 }],
+  ['sql', { line: ['--'], block: 1, str: '\'"', kw: KW.sql, nocase: 1 }],
+  ['lua hs elm ada vhd', { line: ['--'], str: '"\'', kw: KW.any }],
+  ['lisp clj cljs scm el wat wast', { line: [';'], str: '"', kw: KW.any }],
+  ['xml html htm svg plist xsd xsl rss atom', { xml: 1 }],
+  ['diff patch', { diff: 1 }],
+];
+const extOf = name => { const base = name.slice(name.lastIndexOf('/') + 1), dot = base.lastIndexOf('.'); return (dot > 0 ? base.slice(dot + 1) : base).toLowerCase(); };
+const syntaxOf = name => { const ext = extOf(name), hit = SYNTAX.find(([exts]) => exts.split(' ').includes(ext)); return hit ? hit[1] : null; };
+const reEsc = s => s.replace(/[.*+?^${}()|[\]\\\/]/g, '\\$&');
+// "The end of the text", for what was opened and never closed.
+const END = '(?![\\s\\S])';
+
+function lexer(sp) {
+  if (sp.re) return sp.re;
+  const p = [];
+  if (sp.pre) p.push('(?<pp>^[ \\t]*#[^\\n]*)');
+  if (sp.sect) p.push('(?<sc>^[ \\t]*\\[[^\\]\\n]*\\]+)');
+  if (sp.label) p.push('(?<lb>^[ \\t]*[\\w.$]+:)');
+  if (sp.block) p.push(`(?<bc>\\/\\*[\\s\\S]*?(?:\\*\\/|${END}))`);
+  if (sp.line) p.push(`(?<lc>(?:${sp.line.map(reEsc).join('|')})[^\\n]*)`);
+  if (sp.triple) p.push(`(?<s3>"""[\\s\\S]*?(?:"""|${END})|'''[\\s\\S]*?(?:'''|${END}))`);
+  for (const q of sp.str || '') p.push(q === '`' ? `(?<sb>\`[^\`]*(?:\`|${END}))` : `(?<s${q === '"' ? 'd' : 'q'}>${q}(?:\\\\.|[^${q}\\\\\\n])*${q}?)`);
+  // A character in quotes; a Rust lifetime such as 'a has no closing quote and is left alone.
+  if (sp.chr) p.push("(?<ch>'(?:\\\\.[^'\\n]{0,8}|[^'\\\\\\n])')");
+  if (sp.sigil) p.push('(?<sg>[%@^!][\\w.$-]+)');
+  if (sp.dir) p.push('(?<dr>(?<![\\w.])\\.[A-Za-z_][\\w.]*)');
+  p.push('(?<nm>(?<![\\w.])(?:0[xX][0-9a-fA-F_]+|0[bB][01_]+|\\d[\\d_]*(?:\\.\\d[\\d_]*)?(?:[eE][+-]?\\d+)?)[A-Za-z0-9_]*)');
+  p.push('(?<wd>[A-Za-z_]\\w*)');
+  sp.words = new Set((sp.kw || '').split(' ').filter(Boolean));
+  return sp.re = new RegExp(p.join('|'), 'gm');
+}
+
+// The text as lines of HTML. A piece that spans lines, such as a block comment, is closed
+// and reopened at each line end, so every line stands alone.
+function highlight(text, name) {
+  const sp = syntaxOf(name), out = [];
+  let line = '';
+  const emit = (s, cls) => {
+    const parts = s.split('\n');
+    for (let k = 0; k < parts.length; k++) {
+      if (k) { out.push(line); line = ''; }
+      if (parts[k]) line += cls ? `<span class="${cls}">${h(parts[k])}</span>` : h(parts[k]);
+    }
+  };
+  if (!sp) emit(text);
+  else if (sp.diff) {
+    for (const l of text.split('\n')) {
+      const cls = /^(diff |index |\+\+\+|---)/.test(l) ? 'hk' : l.startsWith('@@') ? 'hv' : l[0] === '+' ? 'hs' : l[0] === '-' ? 'hx' : '';
+      out.push(cls ? `<span class="${cls}">${h(l)}</span>` : h(l));
+    }
+    return out;
+  } else {
+    const re = sp.xml ? /(?<cm><!--[\s\S]*?(?:-->|(?![\s\S])))|(?<tg><[\/?!]?[\w:.-]+|[\/?]?>)|(?<at>[\w:.-]+(?=\s*=))|(?<st>"[^"]*"?|'[^']*'?)/g : lexer(sp);
+    let last = 0, m, inTag = false;
+    re.lastIndex = 0;
+    while ((m = re.exec(text))) {
+      if (!m[0]) { re.lastIndex++; continue; }
+      const g = m.groups;
+      let cls;
+      if (sp.xml) {
+        if (g.tg) inTag = g.tg[0] === '<';
+        cls = g.cm ? 'hc' : g.tg ? 'ht' : !inTag ? '' : g.at ? 'hv' : 'hs';
+        if (g.tg && g.tg[0] !== '<') inTag = false;
+      } else {
+        cls = g.pp ? 'hp' : g.sc || g.lb ? 'ht' : g.bc || g.lc ? 'hc' : g.sg ? 'hv' : g.dr ? 'hk' : g.nm ? 'hn' :
+          g.wd ? (sp.words.has(sp.nocase ? g.wd.toLowerCase() : g.wd) ? 'hk' : '') : 'hs';
+        // In settings and data, what stands before a colon or an equals sign is a key.
+        if (sp.key && (cls === 'hs' || (g.wd && !cls))) {
+          let k = re.lastIndex;
+          while (text[k] === ' ' || text[k] === '\t') k++;
+          if (text[k] === ':' || (text[k] === '=' && g.wd)) cls = 'ht';
+        }
+      }
+      emit(text.slice(last, m.index));
+      emit(m[0], cls);
+      last = re.lastIndex;
+    }
+    emit(text.slice(last));
+  }
+  out.push(line);
+  return out;
+}
+
+// ───────────── artifacts: the files tests leave behind ─────────────
+// A run's artifact folder follows its tests: test program, modules, test, then whatever the
+// test wrote. The explorer shows that folder, for a whole run or from one test's folder down.
+const FX = new Map();
+const VIEW_BYTES = 2 << 20, RAW_BYTES = 64 << 20, HL_BYTES = 400000, VIEW_LINES = 20000, TABLE_ROWS = 1000, TREE_KIDS = 200;
+const IMAGES = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'avif', 'bmp', 'ico', 'svg'];
+const MODE_NAME = { tree: 'structured', table: 'table', image: 'image', text: 'text' };
+const fmtSize = n => n < 1000 ? n + ' B' : n < 999950 ? (n / 1e3).toFixed(1) + ' KB' : n < 999950000 ? (n / 1e6).toFixed(1) + ' MB' : (n / 1e9).toFixed(1) + ' GB';
+const fileUrl = (run, path, bytes) => `/api/file?run=${run}&path=${encodeURIComponent(path)}` + (bytes ? `&bytes=${bytes}` : '');
+const fxOf = el => FX.get(el.closest('.fx').dataset.fx);
+
+function fxState(key) {
+  let st = FX.get(key);
+  if (!st) FX.set(key, st = { dirs: new Map(), open: new Map(), sel: null, file: null, root: '', sig: null, at: 0, timer: 0, rows: TABLE_ROWS });
+  return st;
+}
+
+// The files and folders of one folder, fetched when it is first shown.
+function fxDir(st, dir, again) {
+  let d = st.dirs.get(dir);
+  if (d && (!again || d.busy)) return d;
+  if (!d) st.dirs.set(dir, d = { entries: null, more: 0, exists: true, busy: false });
+  d.busy = true;
+  fetch(`/api/files?run=${st.run}&dir=${encodeURIComponent(dir)}`).then(r => r.json()).then(j => {
+    if (j.ok) { d.entries = j.entries; d.more = j.more; d.exists = j.exists; st.root = j.root; } else d.entries = d.entries || [];
+  }).catch(() => { d.entries = d.entries || []; }).finally(() => { d.busy = false; mark(st.run); });
+  return d;
+}
+
+function fxFile(st, path, size) {
+  if (st.file && st.file.path === path) return;
+  const f = st.file = { path, name: path.slice(path.lastIndexOf('/') + 1), ext: extOf(path), size: size || 0, busy: true, err: '', text: null, binary: false, cut: false };
+  st.rows = TABLE_ROWS;
+  // A picture is shown by the browser itself; only a drawing (SVG) is also worth reading.
+  if (IMAGES.includes(f.ext) && f.ext !== 'svg') { f.busy = false; return; }
+  fetch(fileUrl(st.run, path, VIEW_BYTES)).then(async r => {
+    if (!r.ok) throw new Error('the file is no longer there');
+    f.size = +r.headers.get('x-duet-size') || f.size;
+    const bytes = new Uint8Array(await r.arrayBuffer());
+    f.cut = bytes.length < f.size;
+    f.binary = bytes.subarray(0, 8192).includes(0);
+    if (!f.binary) f.text = new TextDecoder().decode(bytes);
+  }).catch(e => { f.err = String(e.message || e); }).finally(() => { f.busy = false; if (st.file === f) mark(st.run); });
+}
+
+// The ways a file can be shown; the first is how it opens unless you chose otherwise for its kind.
+function fxModes(f) {
+  if (f.ext === 'svg') return ['svg', ['image', 'text']];
+  if (IMAGES.includes(f.ext)) return ['image', ['image']];
+  if (['json', 'jsonl', 'ndjson', 'geojson', 'sarif', 'har'].includes(f.ext)) return ['json', ['tree', 'text']];
+  if (['xml', 'plist', 'xsd', 'xsl', 'rss', 'atom'].includes(f.ext)) return ['xml', ['tree', 'text']];
+  if (['csv', 'tsv', 'tab'].includes(f.ext)) return ['csv', ['table', 'text']];
+  return ['text', ['text']];
+}
+
+// o: { key, run, base (folder inside the run's artifacts), live (tests may still be writing), sig }
+function renderFx(host, o) {
+  const st = fxState(o.key);
+  st.run = o.run;
+  if (host.dataset.fx !== o.key) {
+    host.dataset.fx = o.key;
+    host.innerHTML = '<div class="fxt"></div><div class="fxv"></div>';
+  }
+  const rows = [], shown = [];
+  const walk = (dir, depth) => {
+    const d = fxDir(st, dir), pad = 10 + depth * INDENT;
+    shown.push(dir);
+    if (!d.entries) { rows.push(`<div class="more" data-sec="" style="padding-left:${pad + 19}px">loading…</div>`); return; }
+    // A folder that holds nothing but one folder is opened along with it.
+    const lone = d.entries.length === 1 && d.entries[0].folder;
+    for (const e of d.entries) {
+      if (e.folder) {
+        const open = st.open.get(e.path) ?? lone, t = e.test;
+        rows.push(`<div class="gh fxd${open ? '' : ' folded'}" style="padding-left:${pad}px" data-act="fx-dir" data-p="${h(e.path)}" data-open="${open ? 1 : ''}" role="button" tabindex="0" aria-expanded="${open}" title="${h(t ? t.name : e.path)}">` +
+          `<span class="gt">${t ? `<span class="fst ${t.status}" title="${WORD[t.status]}">${ICON[t.status] || ''}</span> ` : ''}${h(e.name)}</span>` +
+          (t ? `<span class="hd by" data-act="open-test" data-run="${st.run}" data-i="${t.i}" role="button" tabindex="0" title="Open this test">${t.handle}</span>` : '') + '</div>');
+        if (open) walk(e.path, depth + 1);
+      } else {
+        const sel = st.sel === e.path;
+        rows.push(`<div class="fxr${sel ? ' sel' : ''}" style="padding-left:${pad + 19}px" data-act="fx-file" data-p="${h(e.path)}" data-size="${e.size}" role="button" tabindex="0" aria-pressed="${sel}" title="${h(e.path)}">` +
+          `<span class="nm">${h(e.name)}</span><span class="du">${fmtSize(e.size)}</span></div>`);
+      }
+    }
+    if (d.more) rows.push(`<div class="more" data-sec="" style="padding-left:${pad + 19}px">${d.more.toLocaleString()} more are in the folder on disk</div>`);
+    if (!d.entries.length && depth === 0) rows.push(`<div class="hint">${o.live ? 'Nothing yet. Files show up here as they are written.' : 'Nothing was left here.'}</div>`);
+  };
+  walk(o.base, 0);
+  // While tests are still writing, look again every other second, and once more when they are done.
+  if (st.sig !== o.sig || (o.live && Date.now() - st.at > 2000)) {
+    const first = st.sig == null;
+    st.sig = o.sig; st.at = Date.now();
+    if (!first) for (const dir of shown) fxDir(st, dir, true);
+  }
+  if (o.live && !st.timer) st.timer = setTimeout(() => { st.timer = 0; mark(o.run); }, 2100);
+  // A test with a single file shows it at once.
+  const top = st.dirs.get(o.base);
+  if (!st.sel && o.base && top && top.entries) {
+    const files = top.entries.filter(e => !e.folder);
+    if (files.length === 1 || (files.length && !top.entries.some(e => e.folder))) { st.sel = files[0].path; fxFile(st, files[0].path, files[0].size); mark(o.run); }
+  }
+  const where = st.root ? st.root + (o.base ? '/' + o.base : '') : '';
+  fill($('.fxt', host), (where ? `<div class="fxp"><span class="pth" title="${h(where)}"><bdi>${h(where)}</bdi></span><button data-act="fx-copy" data-v="${h(where)}" title="Copy where this folder is on disk">copy path</button></div>` : '') + rows.join(''));
+  renderFxView($('.fxv', host), st);
+}
+
+function renderFxView(box, st) {
+  const f = st.file;
+  if (!f) { if (box._key !== 'none') { box._key = 'none'; box.innerHTML = '<div class="hint">Pick a file on the left to see it here.</div>'; } return; }
+  const [family, modes] = f.binary ? ['binary', ['text']] : fxModes(f);
+  const mode = modes.includes(S.fxPref[family]) ? S.fxPref[family] : modes[0];
+  const key = [st.run, f.path, f.busy, f.err, mode, S.fxWrap, st.rows, f.size].join('|');
+  if (box._key === key) return;
+  box._key = key;
+  const where = st.root + '/' + f.path;
+  box.innerHTML = `<div class="fxh"><span class="fn" title="${h(f.path)}">${h(f.name)}</span><span class="du">${f.size ? fmtSize(f.size) : ''}</span>` +
+    (modes.length > 1 ? `<span class="tabs" role="group" aria-label="How to show this file">${modes.map(m =>
+      `<button data-act="fx-mode" data-fam="${family}" data-m="${m}" class="${m === mode ? 'on' : ''}" aria-pressed="${m === mode}">${MODE_NAME[m]}</button>`).join('')}</span>` : '') +
+    (mode === 'text' && !f.binary ? `<label title="Wrap long lines instead of scrolling sideways"><input type="checkbox" class="fxwrap"${S.fxWrap ? ' checked' : ''}>wrap</label>` : '') +
+    `<span class="grow"></span><button data-act="fx-copy" data-v="${h(where)}" title="${h(where)}">copy path</button>` +
+    `<a class="btn" href="${fileUrl(st.run, f.path, RAW_BYTES)}" target="_blank" rel="noopener" title="The file as it is, in a new tab">raw</a></div><div class="fxb"></div>`;
+  const body = box.lastChild;
+  const note = text => { const n = document.createElement('div'); n.className = 'fxn'; n.textContent = text; body.appendChild(n); };
+  if (f.busy) body.innerHTML = '<div class="hint">loading…</div>';
+  else if (f.err) body.innerHTML = `<div class="hint">${h(f.err)}</div>`;
+  else if (mode === 'image') body.innerHTML = `<img class="fxi" src="${fileUrl(st.run, f.path, RAW_BYTES)}" alt="${h(f.name)}">`;
+  else if (f.binary) body.innerHTML = `<div class="hint">A binary file of ${fmtSize(f.size)}. It is on disk at <code>${h(where)}</code>.</div>`;
+  else {
+    if (f.cut) note(`Only the first ${fmtSize(VIEW_BYTES)} of ${fmtSize(f.size)} are loaded here. The whole file is on disk.`);
+    let shown = false;
+    try {
+      if (mode === 'tree' && !f.cut) shown = family === 'xml' ? fxXml(body, f) : fxJson(body, f);
+      else if (mode === 'table') shown = fxTable(body, f, st);
+      else if (mode === 'tree') note('A file this large is shown as text only.');
+    } catch (e) {
+      note(`This does not read as ${family === 'xml' ? 'XML' : family === 'csv' ? 'a table' : 'JSON'} (${String(e.message || e).slice(0, 160)}), so here is its text.`);
+    }
+    if (!shown) fxText(body, f);
+  }
+}
+
+// A file as text with line numbers: in its own colours if it has any (a captured log), else highlighted by its kind.
+function fxText(body, f) {
+  const lines = f.text.split('\n');
+  if (lines.length > 1 && lines[lines.length - 1] === '') lines.pop();
+  const pre = document.createElement('div');
+  pre.className = 'fxc' + (S.fxWrap ? ' wrap' : '');
+  pre.tabIndex = 0;
+  pre.setAttribute('role', 'region');
+  pre.setAttribute('aria-label', 'Contents of ' + f.name);
+  if (f.text.includes('\x1b[')) {
+    const style = newStyle();
+    for (const l of lines.slice(0, VIEW_LINES)) { const ln = document.createElement('div'); ln.className = 'fl'; paint(ln, l, style); pre.appendChild(ln); }
+  } else {
+    const html = f.text.length <= HL_BYTES ? highlight(lines.join('\n'), f.name) : lines.map(h);
+    pre.innerHTML = html.slice(0, VIEW_LINES).map(l => `<div class="fl">${l}</div>`).join('');
+  }
+  if (lines.length > VIEW_LINES) { const n = document.createElement('div'); n.className = 'fxn'; n.textContent = `The first ${VIEW_LINES.toLocaleString()} of ${lines.length.toLocaleString()} lines are shown.`; body.appendChild(n); }
+  body.appendChild(pre);
+  return true;
+}
+
+// One node of a structured view: a value, or something that unfolds into more nodes.
+// node: { html, kids: null or a function giving [label, node] pairs }
+function treeNode(label, node, depth) {
+  const el = document.createElement('div');
+  const lead = label ? `${label}<span class="tp">: </span>` : '';
+  if (!node.kids) { el.className = 'tl0'; el.innerHTML = lead + node.html; return el; }
+  const head = document.createElement('div'), kids = document.createElement('div');
+  const open = depth < 2 && node.n <= 60;
+  head.className = 'th0' + (open ? '' : ' folded');
+  // Named as an action so that Enter and Space reach it like everything else that can be clicked.
+  head.dataset.act = 'unfold';
+  head.tabIndex = 0;
+  head.setAttribute('role', 'button');
+  head.setAttribute('aria-expanded', open);
+  head.innerHTML = lead + node.html;
+  kids.className = 'tk0';
+  kids.hidden = !open;
+  let built = false;
+  const build = () => {
+    if (built) return;
+    built = true;
+    const list = node.kids();
+    const add = from => {
+      for (const [l, k] of list.slice(from, from + TREE_KIDS)) kids.appendChild(treeNode(l, k, depth + 1));
+      if (list.length > from + TREE_KIDS) {
+        const more = document.createElement('div');
+        more.className = 'more'; more.dataset.act = 'unfold'; more.tabIndex = 0; more.setAttribute('role', 'button');
+        more.textContent = `show ${Math.min(TREE_KIDS, list.length - from - TREE_KIDS).toLocaleString()} more of ${(list.length - from - TREE_KIDS).toLocaleString()}`;
+        more.onclick = () => { more.remove(); add(from + TREE_KIDS); };
+        kids.appendChild(more);
+      }
+    };
+    add(0);
+  };
+  head.onclick = () => { build(); const show = kids.hidden; kids.hidden = !show; head.classList.toggle('folded', !show); head.setAttribute('aria-expanded', show); };
+  if (open) build();
+  el.append(head, kids);
+  return el;
+}
+
+// A glimpse of a folded value: its first few members.
+function glimpse(v) {
+  const one = x => x === null ? 'null' : typeof x === 'string' ? JSON.stringify(x.length > 24 ? x.slice(0, 24) + '…' : x) : typeof x === 'object' ? (Array.isArray(x) ? '[…]' : '{…}') : String(x);
+  const list = Array.isArray(v) ? v.slice(0, 4).map(one) : Object.keys(v).slice(0, 4).map(k => `${k}: ${one(v[k])}`);
+  const more = (Array.isArray(v) ? v.length : Object.keys(v).length) > 4 ? ', …' : '';
+  return Array.isArray(v) ? `[${list.join(', ')}${more}]` : `{${list.join(', ')}${more}}`;
+}
+
+function jsonNode(v) {
+  if (v === null || typeof v === 'boolean') return { html: `<span class="hk">${v}</span>` };
+  if (typeof v === 'number') return { html: `<span class="hn">${v}</span>` };
+  if (typeof v === 'string') return { html: `<span class="hs">${h(JSON.stringify(v.length > 4000 ? v.slice(0, 4000) + '…' : v))}</span>` };
+  const list = Array.isArray(v), n = list ? v.length : Object.keys(v).length;
+  if (!n) return { html: `<span class="tc">${list ? '[]' : '{}'}</span>` };
+  return { n, html: `<span class="tc">${n.toLocaleString()} ${list ? (n === 1 ? 'item' : 'items') : (n === 1 ? 'key' : 'keys')}</span> <span class="tg">${h(glimpse(v))}</span>`,
+    kids: () => list ? v.map((x, k) => [`<span class="ti">${k}</span>`, jsonNode(x)]) : Object.keys(v).map(k => [`<span class="ht">${h(k)}</span>`, jsonNode(v[k])]) };
+}
+
+function fxJson(body, f) {
+  // One value per line (JSON Lines) is a list of values.
+  const lines = ['jsonl', 'ndjson'].includes(f.ext);
+  const value = lines ? f.text.split('\n').filter(l => l.trim()).map(l => JSON.parse(l)) : JSON.parse(f.text);
+  const box = document.createElement('div');
+  box.className = 'sv';
+  box.appendChild(treeNode('', jsonNode(value), 0));
+  body.appendChild(box);
+  return true;
+}
+
+function xmlNode(node) {
+  if (node.nodeType === 3) return { html: `<span class="hs">${h(node.nodeValue.trim())}</span>` };
+  if (node.nodeType === 8) return { html: `<span class="hc">&lt;!--${h(node.nodeValue)}--&gt;</span>` };
+  const attrs = [...node.attributes].map(a => ` <span class="hv">${h(a.name)}</span>=<span class="hs">"${h(a.value)}"</span>`).join('');
+  const kids = [...node.childNodes].filter(k => k.nodeType === 1 || k.nodeType === 8 || (k.nodeType === 3 && k.nodeValue.trim()));
+  const tag = `<span class="ht">&lt;${h(node.nodeName)}</span>${attrs}<span class="ht">&gt;</span>`;
+  // An element that holds only text reads best on one line.
+  if (kids.length === 1 && kids[0].nodeType === 3) return { html: `${tag}<span class="hs">${h(kids[0].nodeValue.trim())}</span><span class="ht">&lt;/${h(node.nodeName)}&gt;</span>` };
+  if (!kids.length) return { html: tag };
+  return { n: kids.length, html: tag, kids: () => kids.map(k => ['', xmlNode(k)]) };
+}
+
+function fxXml(body, f) {
+  const doc = new DOMParser().parseFromString(f.text, 'application/xml'), bad = doc.querySelector('parsererror');
+  if (bad) throw new Error(bad.textContent.split('\n')[0]);
+  const box = document.createElement('div');
+  box.className = 'sv';
+  box.appendChild(treeNode('', xmlNode(doc.documentElement), 0));
+  body.appendChild(box);
+  return true;
+}
+
+// Rows of cells from comma- or tab-separated text. Quoted cells may hold the separator, line breaks and doubled quotes.
+function parseCells(text, sep) {
+  const rows = [];
+  let row = [], cell = '', quoted = false;
+  for (let k = 0; k < text.length; k++) {
+    const c = text[k];
+    if (quoted) {
+      if (c !== '"') cell += c;
+      else if (text[k + 1] === '"') { cell += '"'; k++; }
+      else quoted = false;
+    } else if (c === '"' && cell === '') quoted = true;
+    else if (c === sep) { row.push(cell); cell = ''; }
+    else if (c === '\n' || c === '\r') {
+      if (c === '\r' && text[k + 1] === '\n') k++;
+      row.push(cell); cell = '';
+      rows.push(row); row = [];
+    } else cell += c;
+  }
+  if (cell !== '' || row.length) { row.push(cell); rows.push(row); }
+  return rows;
+}
+
+function fxTable(body, f, st) {
+  // A .csv file can be separated by commas, semicolons or tabs: whichever its first line has most of.
+  const first = f.text.slice(0, f.text.indexOf('\n') + 1 || f.text.length);
+  const count = c => first.split(c).length - 1;
+  const sep = f.ext !== 'csv' ? '\t' : [',', ';', '\t'].sort((a, b) => count(b) - count(a))[0];
+  const rows = parseCells(f.text, sep);
+  if (!rows.length) throw new Error('it is empty');
+  const [head, ...rest] = rows, shown = rest.slice(0, st.rows);
+  const isNum = c => /^-?[\d,]*\.?\d+(e[+-]?\d+)?%?$/i.test(c);
+  body.insertAdjacentHTML('beforeend', `<table class="tb"><thead><tr><th class="rn" scope="col"><span aria-label="row">#</span></th>${head.map(c => `<th scope="col">${h(c)}</th>`).join('')}</tr></thead><tbody>` +
+    shown.map((r, k) => `<tr><td class="rn">${k + 1}</td>${r.map(c => `<td${isNum(c) ? ' class="num"' : ''}>${h(c)}</td>`).join('')}</tr>`).join('') + '</tbody></table>' +
+    (rest.length > shown.length ? `<div class="more" data-act="fx-rows" role="button" tabindex="0">show ${Math.min(TABLE_ROWS, rest.length - shown.length).toLocaleString()} more of ${(rest.length - shown.length).toLocaleString()} rows</div>` : ''));
+  return true;
+}
+
+// ───────────── interaction ─────────────
+function syncNotify() {
+  localStorage.duetNotify = S.notify ? '1' : '0';
+  $('#notify').classList.toggle('on', S.notify);
+}
+
+const tileOf = el => { const t = el.closest('.tile'); return t ? t.dataset.run : null; };
+const selected = () => { const run = S.runs.get(S.master); const i = run ? S.sel[S.master] : null; return run && i != null ? run.tests.get(i) || run.extra.get(i) : null; };
+
+function act(name, id, src) {
+  const run = S.runs.get(id);
+  const t = id === S.master ? selected() : null;
+  switch (name) {
+    case 'focus': if (id) setMaster(id); break;
+    case 'cancel': if (confirm(`Stop ${id}? Tests still running are interrupted.`)) post('/api/cancel', { run: id }); break;
+    case 'rerun': post('/api/rerun', { run: id }); break;
+    case 'rerun-failed': post('/api/rerun', { run: id, failed: true }); break;
+    case 'dismiss':
+      // Archived, not deleted: the run stays on disk and can be brought back.
+      post('/api/archive', { run: id }).then(() => toast(`${id} archived`, { label: 'undo', run: () => post('/api/archive', { run: id, release: true }) }));
+      break;
+    case 'restore': post('/api/archive', { run: id, release: true }); break;
+    case 'delete': if (confirm(`Delete ${id} and its recorded output for good? Its results stay in the tests' history.`)) post('/api/delete', { run: id }); break;
+    case 'archived': S.showArchived = !S.showArchived; mark(); break;
+    case 'view': S.view = S.view === 'catalog' ? 'runs' : 'catalog'; if (S.view === 'catalog') openCatalog(); mark(); break;
+    case 'cat-filter': S.cat.filter = src.dataset.f; loadCatalog(true); break;
+    case 'cat-more': loadCatalog(false); break;
+    case 'cat-open': S.cat.sel = src.dataset.h; loadHistory(); mark(); break;
+    case 'run-test': openRunTest(src.dataset.run, src.dataset.h); break;
+    case 'test-history': if (t) { openCatalog(run.v.workspace, run.v.config, t.handle); mark(); } break;
+    case 'group': {
+      // From a button, that grouping; from the keyboard, the next one.
+      const all = GROUP_BY.map(g => g[0]);
+      S.group = src && src.dataset.by ? src.dataset.by : all[(all.indexOf(S.group) + 1) % all.length];
+      localStorage.duetGroup = S.group; mark(); break;
+    }
+    case 'cat-group': {
+      const all = ['program', 'module', 'flat'];
+      S.cat.group = src && src.dataset.by ? src.dataset.by : all[(all.indexOf(S.cat.group) + 1) % all.length];
+      localStorage.duetCatGroup = S.cat.group; loadCatalog(true); break;
+    }
+    case 'fold': S.fold.set(src.dataset.g, !src.dataset.open); mark(); break;
+    case 'more-group': loadPage(run, src.dataset.k, src.dataset.q, true); mark(id); break;
+    case 'cat-more-group': loadCatPage(S.cat.pages.get(src.dataset.k), true); mark(); break;
+    // From the overview to the list: group it that way, unfold the group and bring it into view.
+    case 'goto-group': {
+      const sec = src.dataset.sec, gid = `${id}|${sec}|program|${src.dataset.bin}|`;
+      S.group = 'program'; localStorage.duetGroup = S.group;
+      S.fold.set(gid, true); S.reveal = gid;
+      if (sec === 'passed') S.openPassed[id + sec] = true;
+      mark(); break;
+    }
+    case 'goto-cause': {
+      const gid = `${id}|failed|cause|${src.dataset.sig}`;
+      S.group = 'cause'; localStorage.duetGroup = S.group;
+      S.fold.set(gid, true); S.reveal = gid;
+      mark(); break;
+    }
+    case 'tab': S.tab[id] = src.dataset.tab; mark(id); break;
+    case 'ttab': S.ttab[`${id}/${S.sel[id]}`] = src.dataset.tab; mark(id); break;
+    case 'fx-dir': { const st = fxOf(src); st.open.set(src.dataset.p, !src.dataset.open); mark(st.run); break; }
+    case 'fx-file': { const st = fxOf(src); st.sel = src.dataset.p; fxFile(st, src.dataset.p, +src.dataset.size); mark(st.run); break; }
+    case 'fx-mode': S.fxPref[src.dataset.fam] = src.dataset.m; localStorage.duetFx = JSON.stringify(S.fxPref); mark(); break;
+    case 'fx-rows': { const st = fxOf(src); st.rows += TABLE_ROWS; mark(st.run); break; }
+    case 'fx-copy': navigator.clipboard.writeText(src.dataset.v).then(() => toast('copied: ' + src.dataset.v), () => toast(src.dataset.v)); break;
+    case 'more-dur': loadPage(run, 'dur', 'sort=duration'); mark(id); break;
+    case 'wrap': break;
+    case 'copy-out': if (O.el) {
+      const text = [...O.el.querySelectorAll('.ln')].filter(l => !l.hidden && getComputedStyle(l).display !== 'none').map(l => l.textContent).join('\n');
+      navigator.clipboard.writeText(text).then(() => toast('output copied'), () => toast('copying is blocked for this page'));
+    } break;
+    case 'hit-next': stepHit(1); break;
+    case 'hit-prev': stepHit(-1); break;
+    case 'jump': jumpToFailure(); break;
+    case 'notify':
+      S.notify = !S.notify;
+      if (S.notify && 'Notification' in window && Notification.permission !== 'granted') {
+        Notification.requestPermission().then(p => { if (p !== 'granted') { S.notify = false; toast('notifications are blocked for this page'); } syncNotify(); });
+      }
+      syncNotify(); break;
+    case 'toggle': S.openPassed[id + src.dataset.sec] = !isOpen(run, src.dataset.sec); mark(id); break;
+    case 'more': if (src.dataset.sec) { const q = (S.listq[id] || '').trim(); const sec = src.dataset.sec;
+      if (sec === 'found') loadPage(run, 'find:' + q, 'find=' + encodeURIComponent(q)); else loadPage(run, sec, 'sec=' + sec); mark(id); } break;
+    // "vs earlier" in a run's header leads to the comparison itself, not just to the overview.
+    case 'compare': S.tab[id] = 'compare';
+    // falls through
+    case 'close': if (id !== S.master) setMaster(id); delete S.sel[id]; mark(id); writeHash(); break;
+    case 'open-test': select(src.dataset.run, +src.dataset.i); break;
+    case 'claim': if (t) post('/api/claim', { run: id, test: t.handle, release: t.claim === S.human }); break;
+    case 'kill': if (t && t.live && confirm(`Terminate ${t.handle} ${t.name}? nextest will report it as failed.`)) post('/api/kill', { run: id, test: t.handle }); break;
+    case 'copy': if (t) navigator.clipboard.writeText(t.repro).then(() => toast('copied: ' + t.repro), () => toast(t.repro)); break;
+    case 'follow': O.follow = !O.follow; syncFollow(); if (O.follow && O.el) O.el.scrollTop = O.el.scrollHeight; break;
+    case 'pin': S.pinned = !S.pinned; $('#pin').classList.toggle('on', S.pinned); break;
+    case 'help': $('#help').hidden = !$('#help').hidden; break;
+    case 'ws': S.ws = src.dataset.ws || null; localStorage.duetWs = S.ws || ''; mark(); break;
+  }
+}
+
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-act]');
+  // The shortcuts and settings close on a click anywhere else, never on one inside them.
+  if (!e.target.closest('#help') && !(b && b.dataset.act === 'help')) $('#help').hidden = true;
+  if (!b) return;
+  if (b.dataset.act === 'focus' && e.target.closest('button')) return;
+  // A group heading sits inside the list of a tile that may not be in front yet.
+  if (b.dataset.act === 'group') e.stopPropagation();
+  act(b.dataset.act, tileOf(b), b);
+});
+
+// Rows are redrawn while a run is live, so they select on press, not on release.
+document.addEventListener('mousedown', e => {
+  const row = e.target.closest('.row:not(.crow)');
+  if (row && e.button === 0) select(tileOf(row), +row.dataset.i);
+});
+
+document.addEventListener('input', e => {
+  const el = e.target, id = tileOf(el);
+  if (el.classList.contains('cq')) { clearTimeout(el._t); el._t = setTimeout(() => { S.cat.q = el.value.trim(); loadCatalog(true); }, 180); }
+  else if (el.classList.contains('cws')) { S.cat.ws = el.value; S.cat.config = ''; S.cat.sel = null; S.cat.hist = null; loadCatalog(true); }
+  else if (el.classList.contains('ccfg')) { S.cat.config = el.value; loadCatalog(true); }
+  else if (el.classList.contains('csort')) { S.cat.sort = el.value; loadCatalog(true); }
+  else if (el.classList.contains('lq')) {
+    // Searching runs on the broker, which holds every test; wait for a pause in typing.
+    clearTimeout(el._t);
+    el._t = setTimeout(() => { S.listq[id] = el.value; mark(id); }, 180);
+  }
+  else if (el.classList.contains('of')) {
+    try { O.re = el.value ? new RegExp(el.value, 'i') : null; el.style.borderColor = ''; } catch (err) { el.style.borderColor = 'var(--fail)'; return; }
+    refind();
+  }
+  else if (el.classList.contains('oonly')) { O.only = el.checked; refind(); }
+  else if (el.classList.contains('ohz')) O.el.classList.toggle('hzon', el.checked);
+  else if (el.classList.contains('owrap')) O.el.classList.toggle('nowrap', !el.checked);
+  else if (el.classList.contains('fxwrap')) { S.fxWrap = el.checked; localStorage.duetFxWrap = el.checked ? '1' : '0'; mark(); }
+  else if (el.id === 'editor') { S.editor = el.value; localStorage.duetEditor = el.value; }
+  else if (el.id === 'font') { localStorage.duetFont = el.value; applyType(); }
+  else if (el.id === 'liga') { localStorage.duetLiga = el.checked ? '1' : '0'; applyType(); }
+  else if (el.id === 'size') { localStorage.duetSize = el.value; applyType(); }
+  else if (el.classList.contains('cmpsel')) mark(id);
+  else if (el.classList.contains('o1')) O.el.classList.toggle('no1', !el.checked);
+  else if (el.classList.contains('o2')) O.el.classList.toggle('no2', !el.checked);
+  else if (el.classList.contains('ots')) O.el.classList.toggle('ts', el.checked);
+});
+
+document.addEventListener('keydown', e => {
+  const el = e.target;
+  if (el.tagName === 'INPUT') {
+    if (e.key === 'Escape') el.blur();
+    if (e.key === 'Enter' && el.classList.contains('of')) stepHit(e.shiftKey ? -1 : 1);
+    if (e.key === 'Enter' && el.classList.contains('ni') && el.value.trim()) {
+      const id = tileOf(el), t = selected();
+      post('/api/note', { run: id, test: t ? t.handle : null, text: el.value.trim() });
+      el.value = '';
+    }
+    return;
+  }
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  const id = S.master, host = id && tiles.get(id);
+  const pane = host && $('.detail', host);
+  if ((e.key === 'j' || e.key === 'k') && S.view === 'catalog') {
+    // In the catalog, the same keys walk the list of known tests.
+    const rows = [...document.querySelectorAll('#catalog .crow')];
+    const cur = rows.findIndex(r => r.dataset.h === S.cat.sel);
+    const next = rows[Math.min(rows.length - 1, Math.max(0, cur + (e.key === 'j' ? 1 : -1)))];
+    if (next) { next.click(); next.scrollIntoView({ block: 'nearest' }); }
+  } else if (e.key === 'j' || e.key === 'k') {
+    if (!host) return;
+    const rows = [...host.querySelectorAll('.row')];
+    if (!rows.length) return;
+    const cur = rows.findIndex(r => +r.dataset.i === S.sel[id]);
+    const next = rows[Math.min(rows.length - 1, Math.max(0, cur + (e.key === 'j' ? 1 : -1)))] || rows[0];
+    select(id, +next.dataset.i);
+    next.scrollIntoView({ block: 'nearest' });
+    next.focus({ preventScroll: true });
+  } else if (e.key === '[' || e.key === ']') {
+    const ids = [...S.runs.values()].filter(r => !S.ws || r.v.workspace === S.ws).sort((a, b) => b.v.n - a.v.n).map(r => r.v.id);
+    const at = ids.indexOf(id);
+    const to = ids[Math.min(ids.length - 1, Math.max(0, at + (e.key === ']' ? 1 : -1)))];
+    if (to) setMaster(to);
+  } else if (e.key === 'Escape') { $('#help').hidden = true; if (id) act('close', id); }
+  else if (e.key === 'f') act('follow');
+  else if (e.key === 'g') act(S.view === 'catalog' ? 'cat-group' : 'group');
+  else if (e.key === 'e') act('jump');
+  else if ((e.key === 'Enter' || e.key === ' ') && el.classList && el.classList.contains('row') && !el.classList.contains('crow')) { e.preventDefault(); select(tileOf(el), +el.dataset.i); }
+  else if ((e.key === 'Enter' || e.key === ' ') && el.dataset && el.dataset.act && el.tagName !== 'BUTTON') { e.preventDefault(); el.click(); }
+  else if (e.key === 'p') act('pin');
+  else if (e.key === 't') act('view');
+  else if (e.key === '?') act('help');
+  else if (e.key === 'x') act('kill', id);
+  else if (e.key === 'c') act('claim', id);
+  else if (e.key === '/' && pane && $('.of', pane)) { e.preventDefault(); $('.of', pane).focus(); }
+  else if (e.key === 'n' && pane && $('.ni', pane)) { e.preventDefault(); $('.ni', pane).focus(); }
+});
+
+// Running clocks and "ago" labels tick without waiting for the server.
+setInterval(() => {
+  const now = Date.now() / 1000;
+  for (const el of document.querySelectorAll('[data-since]')) set(el, fmtDur(now - +el.dataset.since));
+  for (const el of document.querySelectorAll('[data-ago]')) set(el, fmtAgo(+el.dataset.ago) + ' ago');
+}, 100);
+
+// Leaving the page must not bring back runs you removed a moment ago.
+// ───────────── type: which monospaced face, ligatures, size ─────────────
+const FACES = ['JetBrains Mono', 'Fira Code', 'Cascadia Code', 'Monaspace Neon', 'Monaspace Argon', 'Geist Mono', 'Maple Mono', 'Victor Mono',
+  'JetBrainsMono Nerd Font', 'FiraCode Nerd Font', 'CaskaydiaCove Nerd Font', 'Iosevka', 'Berkeley Mono', 'Commit Mono', 'IBM Plex Mono', 'Hack',
+  'Source Code Pro', 'MesloLGS NF', 'SF Mono', 'Menlo', 'Monaco', 'Consolas', 'DejaVu Sans Mono', 'Ubuntu Mono', 'Liberation Mono', 'Courier New'];
+
+// A face is installed if text set in it measures the same over two different fallbacks.
+function installed(face) {
+  const ctx = installed.ctx || (installed.ctx = document.createElement('canvas').getContext('2d'));
+  const width = fallback => { ctx.font = `72px "${face}", ${fallback}`; return ctx.measureText('mmmmmmmmmmlli1W@->').width; };
+  const plain = fallback => { ctx.font = `72px ${fallback}`; return ctx.measureText('mmmmmmmmmmlli1W@->').width; };
+  return width('monospace') === width('serif') && (width('monospace') !== plain('monospace') || width('serif') !== plain('serif'));
+}
+
+function applyType() {
+  const face = localStorage.duetFont || '';
+  if (face) document.documentElement.style.setProperty('--mono', `"${face}", ui-monospace, Menlo, Consolas, monospace`);
+  else document.documentElement.style.removeProperty('--mono');
+  document.body.classList.toggle('noliga', localStorage.duetLiga === '0');
+  const size = localStorage.duetSize || '13';
+  document.documentElement.style.setProperty('--fs', size + 'px');
+  $('#liga').checked = localStorage.duetLiga !== '0';
+  $('#size').value = size;
+}
+
+(function typeSettings() {
+  const have = FACES.filter(installed), chosen = localStorage.duetFont || '';
+  $('#font').innerHTML = `<option value="">automatic${have[0] ? ' (' + h(have[0]) + ')' : ''}</option>` +
+    [...new Set(chosen && !have.includes(chosen) ? [chosen, ...have] : have)].map(f => `<option value="${h(f)}">${h(f)}</option>`).join('');
+  $('#font').value = chosen;
+  applyType();
+})();
+$('#editor').value = S.editor;
+syncNotify();
+connect();
+</script>
+</body>
+</html>
